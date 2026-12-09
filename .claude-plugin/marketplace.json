@@ -1,0 +1,15 @@
+{
+  "name": "blender-director",
+  "owner": {
+    "name": "Pepe-a-d"
+  },
+  "description": "Skill de Blender para Claude Code: dirección de arte, fases con revisión y visor 3D local.",
+  "plugins": [
+    {
+      "name": "blender-director",
+      "source": "./",
+      "description": "Claude como director de arte 3D en Blender, con visor 3D local que devuelve los ajustes a Blender.",
+      "version": "1.0.0"
+    }
+  ]
+}

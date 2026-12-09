@@ -1,0 +1,9 @@
+{
+  "name": "blender-director",
+  "version": "1.0.0",
+  "description": "Claude como director de arte 3D en Blender: ficha de arte, fases con inspección y render de revisión, crítico independiente y un visor 3D local cuyos ajustes vuelven a Blender.",
+  "author": { "name": "Pepe-a-d" },
+  "repository": "https://github.com/Pepe-a-d/blender-director",
+  "license": "MIT",
+  "keywords": ["blender", "3d", "mcp", "bpy", "render", "three.js", "visor"]
+}

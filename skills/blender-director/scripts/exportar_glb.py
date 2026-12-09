@@ -1,0 +1,268 @@
+"""Exporta la escena para el visor de blender-director (Blender 4.2–5.x).
+
+Escribe en <salida> (por defecto <carpeta del .blend>/visor):
+    escena.glb           la escena entera (modificadores aplicados, con cámara)
+    objetos/<nombre>.glb cada objeto raíz por separado (con sus hijos)
+    escena.json          luces, cámara y materiales en unidades y ejes de Blender
+    historial/<fase>.glb copia de escena.glb si se pasa «fase»
+
+Las luces no van dentro del .glb: el visor las crea desde escena.json para que
+las de área y los vatios de Blender se puedan ajustar y volver a Blender.
+
+Uso con MCP (ruta absoluta):
+    exec(open("/ruta/a/blender-director/scripts/exportar_glb.py").read(),
+         {"__name__": "__main__", "DIRECTOR_ARGS": {"salida": "/ruta/proyecto/visor", "fase": "02_modelado"}})
+
+Sin interfaz:
+    blender -b escena.blend -P exportar_glb.py -- --salida /ruta/proyecto/visor --fase 02_modelado
+
+Opciones: salida, fase, por_objeto (1/0, por defecto 1), max_objetos (200).
+Imprime el resultado entre DIRECTOR_EXPORTAR_INICIO / DIRECTOR_EXPORTAR_FIN.
+"""
+import datetime
+import json
+import os
+import re
+import shutil
+import sys
+
+import bpy
+from mathutils import Vector
+
+
+def opciones():
+    o = {"salida": None, "fase": None, "por_objeto": 1, "max_objetos": 200}
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    i = 0
+    while i < len(argv):
+        if argv[i].startswith("--") and i + 1 < len(argv):
+            o[argv[i][2:]] = argv[i + 1]
+            i += 2
+        else:
+            i += 1
+    o.update(globals().get("DIRECTOR_ARGS", {}) or {})
+    if not o["salida"]:
+        base = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else bpy.app.tempdir
+        o["salida"] = os.path.join(base, "visor")
+    o["salida"] = os.path.expanduser(o["salida"])
+    o["por_objeto"] = str(o["por_objeto"]).lower() not in ("0", "false", "no")
+    o["max_objetos"] = int(o["max_objetos"])
+    return o
+
+
+def r(x, n=4):
+    return round(float(x), n)
+
+
+def vec(v, n=4):
+    return [r(c, n) for c in v]
+
+
+def lineal_a_hex(c):
+    def a_srgb(x):
+        x = max(0.0, min(1.0, float(x)))
+        return x * 12.92 if x <= 0.0031308 else 1.055 * (x ** (1 / 2.4)) - 0.055
+    return "#" + "".join(f"{round(a_srgb(x) * 255):02x}" for x in list(c)[:3])
+
+
+def nombre_archivo(nombre):
+    limpio = re.sub(r"[^\w\-.]+", "_", nombre, flags=re.UNICODE).strip("._")
+    return limpio or "objeto"
+
+
+def exportar(ruta, seleccion):
+    """Llama al exportador glTF solo con las opciones que existan en esta versión."""
+    deseadas = {
+        "filepath": ruta, "export_format": "GLB", "use_selection": seleccion, "use_visible": True,
+        "export_apply": True, "export_cameras": True, "export_lights": False, "export_extras": True,
+        "export_yup": True, "export_materials": "EXPORT", "export_animations": False,
+    }
+    disponibles = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
+    args = {k: v for k, v in deseadas.items() if k in disponibles}
+    bpy.ops.export_scene.gltf(**args)
+
+
+def principled(mat):
+    if not mat or not mat.node_tree:
+        return None
+    return next((n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+
+
+def entrada(nodo, *nombres):
+    for n in nombres:
+        if n in nodo.inputs:
+            return nodo.inputs[n]
+    return None
+
+
+def datos_materiales(objetos):
+    salida = {}
+    for ob in objetos:
+        for sl in ob.material_slots:
+            m = sl.material
+            if not m or m.name in salida:
+                continue
+            p = principled(m)
+            if p is None:
+                salida[m.name] = {"principled": False}
+                continue
+            base = entrada(p, "Base Color")
+            emis = entrada(p, "Emission Color", "Emission")
+            fuerza = entrada(p, "Emission Strength")
+            salida[m.name] = {
+                "principled": True,
+                "color": lineal_a_hex(base.default_value),
+                "color_con_textura": base.is_linked,
+                "rugosidad": r(entrada(p, "Roughness").default_value, 3),
+                "rugosidad_con_nodos": entrada(p, "Roughness").is_linked,
+                "metal": r(entrada(p, "Metallic").default_value, 3),
+                "emision": lineal_a_hex(emis.default_value) if emis else "#000000",
+                "emision_fuerza": r(fuerza.default_value, 3) if fuerza else 0.0,
+            }
+    return salida
+
+
+def datos_luz(ob):
+    d = ob.data
+    mw = ob.matrix_world
+    q = mw.to_quaternion()
+    luz = {
+        "nombre": ob.name, "tipo": d.type, "energia": r(d.energy, 3), "color": lineal_a_hex(d.color),
+        "posicion": vec(mw.translation), "direccion": vec(q @ Vector((0, 0, -1))),
+    }
+    if getattr(d, "use_temperature", False):
+        luz["kelvin"] = r(d.temperature, 0)
+    if d.type == 'AREA':
+        luz.update({"forma": d.shape, "tamano": r(d.size), "tamano_y": r(d.size_y)})
+    elif d.type == 'SPOT':
+        luz.update({"angulo": r(d.spot_size), "difuminado": r(d.spot_blend)})
+    elif d.type == 'SUN':
+        luz.update({"angulo_disco": r(d.angle)})
+    return luz
+
+
+def datos_camara(escena, centro):
+    cam = escena.camera
+    if cam is None or cam.type != 'CAMERA':
+        return None
+    d = cam.data
+    mw = cam.matrix_world
+    q = mw.to_quaternion()
+    pos = mw.translation.copy()
+    direccion = q @ Vector((0, 0, -1))
+    if d.dof.use_dof and d.dof.focus_object:
+        dist = (d.dof.focus_object.matrix_world.translation - pos).dot(direccion)
+    elif d.dof.use_dof and d.dof.focus_distance > 0:
+        dist = d.dof.focus_distance
+    else:
+        dist = (centro - pos).dot(direccion)
+    dist = max(0.5, dist)
+    rend = escena.render
+    aspecto = (rend.resolution_x * rend.pixel_aspect_x) / max(1, rend.resolution_y * rend.pixel_aspect_y)
+    return {
+        "nombre": cam.name, "posicion": vec(pos), "direccion": vec(direccion), "arriba": vec(q @ Vector((0, 1, 0))),
+        "mirar_a": vec(pos + direccion * dist), "focal_mm": r(d.lens, 2), "sensor_mm": r(d.sensor_width, 2),
+        "sensor_fit": d.sensor_fit, "aspecto": r(aspecto, 4), "tipo": d.type, "escala_orto": r(d.ortho_scale, 3),
+        "resolucion": [rend.resolution_x, rend.resolution_y],
+        "dof": {"activo": bool(d.dof.use_dof), "f": r(d.dof.aperture_fstop, 2),
+                "foco": d.dof.focus_object.name if d.dof.focus_object else None},
+    }
+
+
+def main():
+    o = opciones()
+    escena = bpy.context.scene
+    vl = bpy.context.view_layer
+    os.makedirs(o["salida"], exist_ok=True)
+
+    seleccion_previa = [ob for ob in vl.objects if ob.select_get()]
+    activo_previo = vl.objects.active
+    avisos = []
+
+    visibles = [ob for ob in vl.objects if ob.visible_get() and not ob.hide_render]
+    mallas = [ob for ob in visibles if ob.type == 'MESH']
+    pts = [ob.matrix_world @ Vector(c) for ob in mallas for c in ob.bound_box]
+    if pts:
+        mn = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
+        mx = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
+    else:
+        mn = mx = Vector((0, 0, 0))
+    centro = (mn + mx) / 2
+
+    ruta_escena = os.path.join(o["salida"], "escena.glb")
+    escritos = {"escena": ruta_escena, "objetos": [], "historial": None}
+    try:
+        exportar(ruta_escena, False)
+
+        if o["fase"]:
+            hist = os.path.join(o["salida"], "historial")
+            os.makedirs(hist, exist_ok=True)
+            destino = os.path.join(hist, nombre_archivo(str(o["fase"])) + ".glb")
+            shutil.copyfile(ruta_escena, destino)
+            escritos["historial"] = destino
+
+        if o["por_objeto"]:
+            carpeta = os.path.join(o["salida"], "objetos")
+            os.makedirs(carpeta, exist_ok=True)
+            raices = [ob for ob in visibles if ob.parent is None and ob.type not in ('LIGHT', 'CAMERA')
+                      and (ob.type == 'MESH' or any(c.type == 'MESH' for c in ob.children_recursive))]
+            if len(raices) > o["max_objetos"]:
+                avisos.append(f"{len(raices)} objetos raíz: solo se exportan los {o['max_objetos']} primeros")
+                raices = raices[:o["max_objetos"]]
+            usados = set()
+            for ob in raices:
+                for x in vl.objects:
+                    x.select_set(False)
+                for x in [ob, *ob.children_recursive]:
+                    if x.name in vl.objects:
+                        x.select_set(True)
+                vl.objects.active = ob
+                base = nombre_archivo(ob.name)
+                nombre, n = base, 2
+                while nombre.lower() in usados:
+                    nombre, n = f"{base}_{n}", n + 1
+                usados.add(nombre.lower())
+                ruta = os.path.join(carpeta, nombre + ".glb")
+                exportar(ruta, True)
+                escritos["objetos"].append(ruta)
+            # quitar exportaciones viejas de objetos que ya no existen
+            for f in os.listdir(carpeta):
+                if f.lower().endswith(".glb") and os.path.splitext(f)[0].lower() not in usados:
+                    os.remove(os.path.join(carpeta, f))
+    finally:
+        for x in vl.objects:
+            x.select_set(x in seleccion_previa)
+        vl.objects.active = activo_previo
+
+    info = {
+        "version": 1,
+        "blender": bpy.app.version_string,
+        "archivo": bpy.data.filepath or None,
+        "exportado": datetime.datetime.now().isoformat(timespec="seconds"),
+        "fase": o["fase"],
+        "ejes": "Blender: metros, Z arriba",
+        "glb": "escena.glb",
+        "limites": {"min": vec(mn), "max": vec(mx)},
+        "objetos": sorted(ob.name for ob in visibles if ob.type == 'MESH'),
+        "luces": [datos_luz(ob) for ob in visibles if ob.type == 'LIGHT'],
+        "camara": datos_camara(escena, centro),
+        "materiales": datos_materiales(mallas),
+    }
+    ruta_info = os.path.join(o["salida"], "escena.json")
+    with open(ruta_info, "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False, indent=1)
+
+    resultado = {
+        "carpeta": o["salida"], "escena_glb": escritos["escena"], "escena_json": ruta_info,
+        "objetos_glb": len(escritos["objetos"]), "historial": escritos["historial"],
+        "luces": len(info["luces"]), "camara": bool(info["camara"]), "materiales": len(info["materiales"]),
+        "avisos": avisos,
+    }
+    print("DIRECTOR_EXPORTAR_INICIO")
+    print(json.dumps(resultado, ensure_ascii=False, indent=1))
+    print("DIRECTOR_EXPORTAR_FIN")
+    return resultado
+
+
+if __name__ == "__main__":
+    main()
