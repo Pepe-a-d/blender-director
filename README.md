@@ -4,6 +4,7 @@ Skill para Claude Code que dirige a Claude como artista 3D en Blender, para que 
 
 - **Ficha de arte** (`ARTE.md`) con paleta, materiales, luz y cámara en valores concretos, más imágenes de referencia.
 - **Plan** con medidas reales (`plan.json`, que se comprueba en cada vuelta) y un blockout que apruebas una vez.
+- **Modelado en paralelo:** con 4 o más objetos, un subagente por asset, cada uno con su ventana de Blender y su puerto MCP (sirve con MCP for Blender y con el oficial de Blender Lab), y la sesión principal los junta.
 - **Modo rápido** para cambios pequeños y **auditoría** para escenas que ya existen.
 - **Cinco fases** (blockout → modelado → materiales → luz y cámara → render). Cada una es un script `build/NN_fase.py`, así que la escena se puede rehacer desde cero.
 - **Revisión en cada fase:** `inspeccion.py` mide objetos que flotan o se atraviesan, escala sin aplicar, materiales por defecto…; `render_vistas.py` renderiza 4 vistas en una hoja; un subagente crítico da nota y correcciones.

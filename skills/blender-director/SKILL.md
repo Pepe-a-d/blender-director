@@ -1,6 +1,6 @@
 ---
 name: blender-director
-description: Dirige a Claude como artista 3D en Blender para lograr escenas de calidad y no «primitivas pegadas»: ficha de arte (ARTE.md), plan con medidas reales (plan.json), fases (blockout → modelado → materiales → luz y cámara → render) y en cada una inspección por código (flotar, escala, encuadre, albedo, luz), render desde varias cámaras y corrección, con crítico independiente y versiones. Trae un visor 3D local en el navegador para ver el proyecto (galería con miniaturas, todo junto u objeto a objeto) y ajustar materiales, luces y cámara; los ajustes vuelven a Blender. Con Blender MCP (oficial o ahujasid) o Blender sin interfaz. Úsalo siempre que el usuario quiera crear, modelar, iluminar, texturizar o renderizar en Blender, una escena 3D, producto, arquitectura, diorama u objeto, o use Blender MCP o bpy, aunque no nombre el skill. También para revisar o arreglar una escena que ya existe.
+description: Dirige a Claude como artista 3D en Blender para lograr escenas de calidad y no «primitivas pegadas»: ficha de arte (ARTE.md), plan con medidas reales (plan.json), fases (blockout → modelado → materiales → luz y cámara → render), modelado en paralelo con subagentes (una ventana de Blender y un puerto MCP cada uno) y en cada una inspección por código (flotar, escala, encuadre, albedo, luz), render desde varias cámaras y corrección, con crítico independiente y versiones. Trae un visor 3D local en el navegador para ver el proyecto (galería con miniaturas, todo junto u objeto a objeto) y ajustar materiales, luces y cámara; los ajustes vuelven a Blender. Con Blender MCP (oficial o ahujasid) o Blender sin interfaz. Úsalo siempre que el usuario quiera crear, modelar, iluminar, texturizar o renderizar en Blender, una escena 3D, producto, arquitectura, diorama u objeto, o use Blender MCP o bpy, aunque no nombre el skill. También para revisar o arreglar una escena que ya existe.
 ---
 
 # Blender director
@@ -40,7 +40,8 @@ Al usuario le gusta decidir rápido con opciones y luego dejar trabajar: pregunt
      ARTE.md            ficha de arte (el «sistema de diseño»)
      PLAN.md            objetos, medidas, fases
      refs/              imágenes de referencia
-     build/             01_blockout.py, 02_modelado.py, …
+     build/             01_blockout.py, 02_modelado.py, …; build/assets/<nombre>.py si hay subagentes
+     assets/            <nombre>.blend de cada asset modelado por un subagente
      versiones/         escena_v01.blend, v02…
      renders/revision/  renders de cada vuelta (se sobrescriben)
      renders/final/     render que se entrega (render_vistas.py con final=1)
@@ -104,6 +105,8 @@ Para **cada fase**:
 5. **Guarda versión:** `versiones/escena_vNN.blend` (receta en `references/recetas-bpy.md` §9). Deshacer por MCP no es fiable; las versiones sí.
 6. **Exporta al visor:** `scripts/exportar_glb.py` con `fase` = `NN_nombre` (p. ej. `02_modelado`). El visor se recarga solo y la fase queda en `visor/historial/`.
 7. Apunta en PLAN.md «(hecha)» y qué cambió.
+
+**Modelado con subagentes (fase 2):** si plan.json tiene unos 4 o más objetos independientes, reparte el modelado: un subagente por asset (o grupo de assets), cada uno con su propia ventana de Blender y su propio puerto MCP (9877–9880; el 9876 es la ventana principal), modelando en `assets/<nombre>.blend` con su propio bucle de revisión. Luego la sesión principal los trae a la escena con `traer_asset()` y revisa el conjunto. Abre las ventanas con `scripts/blender_ventanas.py abrir`; los subagentes mandan su código con `blender_ventanas.py ejecutar --puerto N`. Sigue `references/subagentes.md` (puertos de cada MCP, encargo para cada subagente y cómo juntar). Con menos objetos, o si comparten geometría, una sola sesión. Sin MCP, igual pero con `blender -b` en paralelo y sin ventanas.
 
 **Para solo si:** una decisión cambia la escena y el plan no la cubre (pregunta con opciones), llegas a la fase acordada o el usuario escribe. Los detalles (un valor de rugosidad, la posición exacta de una luz) los decides tú siguiendo `references/calidad.md`.
 
@@ -190,9 +193,12 @@ Escribe `visor/escena.glb` (modificadores aplicados, sin lo oculto al render, co
 | `references/calidad.md` | Al planificar y en cada revisión: lo que delata un 3D hecho por IA, medidas reales, materiales, luz, cámara, composición |
 | `references/recetas-bpy.md` | Antes de escribir cada `build/*.py`: cambios de API por versión y recetas probadas |
 | `references/critico.md` | Al lanzar el subagente crítico |
+| `references/subagentes.md` | Fase 2 con 4 o más objetos independientes: ventanas, puertos y encargo de cada subagente |
 | `scripts/inspeccion.py` | En cada vuelta de revisión (siempre con `salida`; lee `plan.json`) |
 | `scripts/render_vistas.py` | En cada vuelta de revisión (`clay: 1` en la fase 2) y para el render final (`final: 1`) |
 | `scripts/exportar_glb.py` | Al cerrar cada fase: exporta al visor |
 | `scripts/aplicar_ajustes.py` | Al empezar cada fase si existe `ajustes.json` |
+| `scripts/blender_ventanas.py` | Modelado con subagentes: abre ventanas con su puerto (`abrir`), les manda código (`ejecutar`), `estado`, `cerrar` |
+| `scripts/mcp_puerto_blender.py` | Lo carga `blender_ventanas.py` dentro de cada ventana para arrancar el puente MCP en su puerto; no se usa a mano |
 | `scripts/visor/servidor.py` | Al empezar: sirve el visor (`index.html`, `app.js`, Three.js r160 en `vendor/`) |
 | `scripts/visor/prueba/crear_proyecto_prueba.py` | Para probar el visor sin Blender |

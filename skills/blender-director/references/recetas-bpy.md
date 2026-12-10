@@ -447,6 +447,31 @@ def normalizar(objs, nombre, alto_real, col, pos=(0, 0, 0)):
 
 Lo importado suele traer materiales mal conectados o con nombres raros: revísalos y renómbralos según la convención.
 
+Assets modelados por subagentes (`references/subagentes.md`), cada uno en `assets/<nombre>.blend` con su colección `Asset_<Nombre>`:
+
+```python
+def traer_asset(ruta_blend, coleccion, destino, colocar=None):
+    """Copia la colección `coleccion` de otro .blend dentro de `destino` (idempotente: borra la copia
+    anterior). colocar = {"Silla_1": ((x, y, z), rot_z_grados), …} mueve los objetos raíz."""
+    vieja = bpy.data.collections.get(coleccion)
+    if vieja is not None:
+        for ob in list(vieja.all_objects):
+            bpy.data.objects.remove(ob, do_unlink=True)
+        bpy.data.collections.remove(vieja)
+    with bpy.data.libraries.load(ruta_blend, link=False) as (origen, nuevo):
+        nuevo.collections = [c for c in origen.collections if c == coleccion]
+    col = next((c for c in nuevo.collections if c is not None), None)
+    if col is None:
+        raise RuntimeError(f"{ruta_blend} no tiene la colección {coleccion}")
+    destino.children.link(col)
+    for nombre, (pos, rot) in (colocar or {}).items():
+        ob = bpy.data.objects[nombre]
+        ob.location = pos
+        ob.rotation_euler[2] = math.radians(rot)
+    return col
+```
+Si un nombre ya existía en la escena, Blender añade `.001` a lo que llega: borra antes la copia vieja (lo hace la función) y no modeles en la escena principal lo que ya modela un subagente.
+
 ## 11. Dispersión con Geometry Nodes
 
 ```python
