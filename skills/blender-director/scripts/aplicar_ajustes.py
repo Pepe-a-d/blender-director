@@ -13,16 +13,21 @@ Colores en hex sRGB; posiciones en metros con Z arriba (ejes de Blender).
 Solo se cambia lo que aparece en el archivo.
 
 Después lo archiva en <proyecto>/visor/ajustes_aplicados/ para que no se aplique dos
-veces (el visor lo detecta y se recarga). No guarda el .blend: guarda versión después.
+veces (el visor lo detecta y se recarga). Lo mueve antes de leerlo: lo que el visor
+escriba mientras tanto queda en un ajustes.json nuevo para la próxima vez.
+
+Con interfaz no guarda el .blend (guarda versión después). Sin interfaz (blender -b)
+los cambios se perderían al salir, así que guarda el .blend abierto (opción guardar).
 
 Uso con MCP (ruta absoluta):
-    exec(open("/ruta/a/blender-director/scripts/aplicar_ajustes.py").read(),
+    exec(open(r"/ruta/a/blender-director/scripts/aplicar_ajustes.py", encoding="utf-8").read(),
          {"__name__": "__main__", "DIRECTOR_ARGS": {"ajustes": "/ruta/proyecto/ajustes.json"}})
 
 Sin interfaz:
     blender -b escena.blend -P aplicar_ajustes.py -- --ajustes /ruta/proyecto/ajustes.json
 
-Opciones: ajustes (ruta), archivar (1/0, por defecto 1), simular (1/0: solo informa).
+Opciones: ajustes (ruta), archivar (1/0, por defecto 1), simular (1/0: solo informa),
+guardar (1/0; por defecto 1 sin interfaz y 0 con ella).
 Imprime el informe entre DIRECTOR_AJUSTES_INICIO / DIRECTOR_AJUSTES_FIN.
 """
 import datetime
@@ -36,7 +41,7 @@ from mathutils import Matrix, Vector
 
 
 def opciones():
-    o = {"ajustes": None, "archivar": 1, "simular": 0}
+    o = {"ajustes": None, "archivar": 1, "simular": 0, "guardar": None}
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     i = 0
     while i < len(argv):
@@ -50,7 +55,9 @@ def opciones():
         base = os.path.dirname(bpy.data.filepath) if bpy.data.filepath else os.getcwd()
         o["ajustes"] = os.path.join(base, "ajustes.json")
     o["ajustes"] = os.path.expanduser(o["ajustes"])
-    for k in ("archivar", "simular"):
+    if o["guardar"] is None:
+        o["guardar"] = 1 if bpy.app.background else 0
+    for k in ("archivar", "simular", "guardar"):
         o[k] = str(o[k]).lower() not in ("0", "false", "no")
     return o
 
@@ -188,17 +195,25 @@ def main():
     if not os.path.exists(o["ajustes"]):
         informe["nota"] = "no hay ajustes.json: nada que aplicar"
     else:
-        with open(o["ajustes"], encoding="utf-8") as f:
+        leer = o["ajustes"]
+        if o["archivar"] and not o["simular"]:
+            # mover primero y leer la copia: un guardado del visor a mitad no se pierde sin aplicar
+            carpeta = os.path.join(os.path.dirname(o["ajustes"]), "visor", "ajustes_aplicados")
+            os.makedirs(carpeta, exist_ok=True)
+            destino = os.path.join(carpeta, "ajustes_" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".json")
+            shutil.move(o["ajustes"], destino)
+            informe["archivado"] = leer = destino
+        with open(leer, encoding="utf-8") as f:
             ajustes = json.load(f)
         aplicar_materiales(ajustes, o["simular"], informe["aplicados"], informe["omitidos"])
         aplicar_luces(ajustes, o["simular"], informe["aplicados"], informe["omitidos"])
         aplicar_camara(ajustes, o["simular"], informe["aplicados"], informe["omitidos"])
-        if o["archivar"] and not o["simular"]:
-            carpeta = os.path.join(os.path.dirname(o["ajustes"]), "visor", "ajustes_aplicados")
-            os.makedirs(carpeta, exist_ok=True)
-            destino = os.path.join(carpeta, "ajustes_" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + ".json")
-            shutil.move(o["ajustes"], destino)
-            informe["archivado"] = destino
+        if o["guardar"] and not o["simular"] and informe["aplicados"]:
+            if bpy.data.filepath:
+                bpy.ops.wm.save_mainfile()
+                informe["guardado"] = bpy.data.filepath
+            else:
+                informe["omitidos"].append("no se guardó: el .blend no tiene ruta")
     print("DIRECTOR_AJUSTES_INICIO")
     print(json.dumps(informe, ensure_ascii=False, indent=1))
     print("DIRECTOR_AJUSTES_FIN")

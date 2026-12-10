@@ -909,7 +909,13 @@ function pintarCamara() {
   const a = S.ajustes.camara || {};
   p.append(h('div', { class: 'nota' }, ci.nombre + (ci.soloLectura ? ' (del .glb, solo ver)' : '')));
   if (!ci.soloLectura) {
-    const set = (k, v) => { cambiar(['camara', k], v); cambiar(['camara', 'objeto'], ci.nombre); if (S.vistaCamara) ponerVistaCamara(true); };
+    const set = (k, v) => {
+      cambiar(['camara', k], v); cambiar(['camara', 'objeto'], ci.nombre);
+      // posición y punto de mira van siempre juntos: en Blender la cámara se orienta con los dos
+      if (k === 'posicion' && !S.ajustes.camara.mirar_a) cambiar(['camara', 'mirar_a'], ci.mirar_a || [0, 0, 0]);
+      if (k === 'mirar_a' && !S.ajustes.camara.posicion) cambiar(['camara', 'posicion'], ci.posicion);
+      if (S.vistaCamara) ponerVistaCamara(true);
+    };
     p.append(campo('Focal (mm)', { min: 10, max: 200, paso: 0.5, valor: ci.focal_mm || 50, cambiado: 'focal_mm' in a }, (v) => set('focal_mm', v)));
     p.append(campoVector('Posición', ci.posicion, 'posicion' in a, (v) => set('posicion', v)));
     p.append(campoVector('Mira a', ci.mirar_a || [0, 0, 0], 'mirar_a' in a, (v) => set('mirar_a', v)));

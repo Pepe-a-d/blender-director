@@ -11,7 +11,7 @@ Lee, por este orden:
 2. `<ruta>/PLAN.md`: qué debería haber en la escena y con qué medidas.
 3. Las imágenes de `<ruta>/refs/`: referencias que se quieren alcanzar.
 4. `<ruta>/renders/revision/hoja.png`: 4 vistas de la escena. Arriba a la izquierda, la cámara principal (la que cuenta); arriba a la derecha, frente; abajo a la izquierda, ¾; abajo a la derecha, cenital. Las tres auxiliares sirven para ver errores de escala, apoyo y huecos, no para juzgar la composición.
-5. `<ruta>/renders/revision/inspeccion.json`: medidas tomadas de la escena (objetos que flotan o se atraviesan, escalas, materiales, polígonos, luz y color).
+5. `<ruta>/renders/revision/inspeccion.json`: medidas tomadas de la escena (objetos que flotan, se hunden o se atraviesan, escalas, materiales, albedo, texturas, polígonos, luz y color, medidas frente a `plan.json`). En `escena.encuadre` está medido el cuadro de la cámara principal: protagonista, `ocupa_pct`, `distancia_al_tercio` (0 = justo en un tercio; > 0,12 = lejos), `margenes` y `cortados_por_el_borde`. Si existe, `<ruta>/renders/revision/vistas.json` trae `exposicion_principal` (% quemado, % negro, contraste). Usa estas cifras para respaldar lo que ves: cita el número cuando lo uses.
 6. `<ruta>/renders/final/*.png` si existe (fase 5).
 
 Esta es la fase <n>: <blockout / modelado / materiales / luz y cámara / render final>. Juzga lo que corresponde a esta fase y a las anteriores; no pidas materiales en un blockout.

@@ -3,7 +3,8 @@
 Skill para Claude Code que dirige a Claude como artista 3D en Blender, para que las escenas no salgan como «primitivas pegadas».
 
 - **Ficha de arte** (`ARTE.md`) con paleta, materiales, luz y cámara en valores concretos, más imágenes de referencia.
-- **Plan** con medidas reales y un croquis que apruebas una vez.
+- **Plan** con medidas reales (`plan.json`, que se comprueba en cada vuelta) y un blockout que apruebas una vez.
+- **Modo rápido** para cambios pequeños y **auditoría** para escenas que ya existen.
 - **Cinco fases** (blockout → modelado → materiales → luz y cámara → render). Cada una es un script `build/NN_fase.py`, así que la escena se puede rehacer desde cero.
 - **Revisión en cada fase:** `inspeccion.py` mide objetos que flotan o se atraviesan, escala sin aplicar, materiales por defecto…; `render_vistas.py` renderiza 4 vistas en una hoja; un subagente crítico da nota y correcciones.
 - **Visor 3D local** en el navegador: galería de miniaturas con buscador y filtros, el proyecto todo junto u objeto por objeto, giras y haces zoom, y ajustas materiales, luces y cámara. Los cambios se guardan en `ajustes.json` y Claude los aplica en Blender.

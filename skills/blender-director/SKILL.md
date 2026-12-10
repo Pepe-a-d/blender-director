@@ -1,6 +1,6 @@
 ---
 name: blender-director
-description: Dirige a Claude como artista 3D en Blender para sacar escenas de calidad, no de «primitivas pegadas»: ficha de arte (ARTE.md) con referencias, plan con medidas reales, construcción por fases (blockout → modelado → materiales → luz y cámara → render) y en cada fase un bucle de inspección por código + render desde varias cámaras + corrección, con un crítico independiente y versiones guardadas. Incluye un visor 3D local (navegador) donde el usuario ve el proyecto por carpeta, todo junto u objeto por objeto, gira y hace zoom, y ajusta materiales, luces y cámara; esos ajustes vuelven a Blender. Funciona con Blender MCP (el oficial de Blender Lab o el de ahujasid / mcp-for-blender) o con Blender sin interfaz desde la terminal. Úsalo siempre que el usuario quiera crear, modelar, iluminar, texturizar o renderizar algo en Blender, montar una escena 3D, un render de producto, arquitectura, un diorama o un objeto, o use herramientas de Blender MCP o bpy, aunque no nombre este skill. También para mejorar o arreglar una escena de Blender que ya existe.
+description: Dirige a Claude como artista 3D en Blender para lograr escenas de calidad y no «primitivas pegadas»: ficha de arte (ARTE.md), plan con medidas reales (plan.json), fases (blockout → modelado → materiales → luz y cámara → render) y en cada una inspección por código (flotar, escala, encuadre, albedo, luz), render desde varias cámaras y corrección, con crítico independiente y versiones. Trae un visor 3D local en el navegador para ver el proyecto (galería con miniaturas, todo junto u objeto a objeto) y ajustar materiales, luces y cámara; los ajustes vuelven a Blender. Con Blender MCP (oficial o ahujasid) o Blender sin interfaz. Úsalo siempre que el usuario quiera crear, modelar, iluminar, texturizar o renderizar en Blender, una escena 3D, producto, arquitectura, diorama u objeto, o use Blender MCP o bpy, aunque no nombre el skill. También para revisar o arreglar una escena que ya existe.
 ---
 
 # Blender director
@@ -13,6 +13,11 @@ Tres ideas mandan sobre todo lo demás:
 3. **Cada cosa en su sitio.** Por código: arquitectura, muebles, producto, mecánico, repeticiones, procedural. Orgánico (personajes, animales, ropa, plantas detalladas): se trae de una librería o generador y Claude lo coloca, ilumina y renderiza.
 
 Al usuario le gusta decidir rápido con opciones y luego dejar trabajar: pregunta con `AskUserQuestion` (la recomendada primera, con «(Recomendado)»), aprueba una vez y sigue sin parar.
+
+**Elige el modo antes de nada:**
+- **Proyecto nuevo** (una escena, un producto, un interior): todo el proceso de abajo.
+- **Modo rápido** (un cambio pequeño: «pon esto en metal», «sube la luz», «añade una silla», un objeto suelto sin pretensiones): sin ARTE.md ni plan ni preguntas. Haz el cambio, una vuelta de `inspeccion.py` + `render_vistas.py`, enseña la hoja y para. Si la escena tiene proyecto, guarda versión y exporta al visor.
+- **Escena existente** (el usuario abre un `.blend` suyo y quiere mejorarlo o arreglarlo): primero **auditoría**, sin tocar nada: guarda una copia en `versiones/escena_v00.blend`, pasa `inspeccion.py`, `render_vistas.py` y el crítico (`references/critico.md`) y enséñale una lista corta de problemas por orden de impacto. Con lo que ya hay, deduce y escribe ARTE.md (estilo, paleta, luz) y PLAN.md (solo las fases que faltan) y pregunta qué arreglar. Nunca uses `limpiar_escena()` aquí.
 
 ## 0. Entorno (al empezar)
 
@@ -38,7 +43,8 @@ Al usuario le gusta decidir rápido con opciones y luego dejar trabajar: pregunt
      build/             01_blockout.py, 02_modelado.py, …
      versiones/         escena_v01.blend, v02…
      renders/revision/  renders de cada vuelta (se sobrescriben)
-     renders/final/
+     renders/final/     render que se entrega (render_vistas.py con final=1)
+     plan.json          protagonista y medidas que comprueba inspeccion.py
      visor/             lo que ve el visor: escena.glb, escena.json, objetos/, historial/
      ajustes.json       lo que el usuario tocó en el visor (lo escribe el visor; lo consume aplicar_ajustes.py)
      CREDITOS.md        licencias de assets descargados
@@ -65,7 +71,15 @@ Escribe `PLAN.md`:
 - **Luz:** HDRI + luces, con temperatura y dirección.
 - **Fases** (abajo) y hasta cuál seguir sin parar (por defecto, todas).
 
-Muestra un croquis antes de construir: una planta cenital y un alzado sencillos en `show_widget` (SVG) con los objetos a escala y la cámara. Pregunta una vez: «¿Apruebas plan y croquis?».
+Junto a PLAN.md escribe **`plan.json`** con lo medible, para que `inspeccion.py` lo compruebe en cada vuelta:
+```json
+{"protagonista": "Taza", "tolerancia": 0.1,
+ "objetos": {"Mesa": {"medidas_m": [1.4, 0.8, 0.75]},
+             "Silla": {"medidas_m": [0.46, 0.5, 0.9], "girable": true}}}
+```
+Medidas en metros (X, Y, Z de Blender; `null` para no comprobar un eje), con los hijos incluidos; `girable` compara ancho y fondo sin importar el giro. Los nombres son los objetos raíz que creará el `build/`.
+
+**Aprobación sobre el blockout, no sobre papel:** resume el plan en 5–8 líneas, construye la fase 1 (solo cajas a escala, minutos) y enseña la hoja de vistas (la cenital hace de planta). Pregunta una vez: «¿Apruebas plan y blockout?». Si el usuario prefiere verlo antes de construir y tienes `show_widget`, dibuja ahí una planta en SVG; si no, describe la planta en texto.
 
 ## 3. Fases
 
@@ -75,15 +89,15 @@ Muestra un croquis antes de construir: una planta cenital y un alzado sencillos 
 | 2. Modelado | Formas finales con modificadores (Bevel, Subdivision, Solidify, Array, Mirror, Boolean) y Geometry Nodes; assets externos colocados | Silueta convincente y sin fallos de inspección |
 | 3. Materiales | Principled BSDF con valores físicos, texturas PBR o procedurales, variación | Nada con material por defecto; se lee qué es cada cosa |
 | 4. Luz y cámara | HDRI, luz principal/relleno/contraluz, cámara final con DOF, gestión de color | El render se ve como la referencia de ambiente |
-| 5. Render final | Muestras, resolución final, denoise, pase limpio, versión final | Pasa el crítico y el usuario lo ve |
+| 5. Render final | Muestras, resolución final, denoise; `render_vistas.py` con `final: 1` → `renders/final/final.png` a la resolución y con el motor de la escena | Pasa el crítico y el usuario lo ve |
 
 Para **cada fase**:
 0. **Ajustes del visor:** si existe `<proyecto>/ajustes.json`, aplícalo antes de nada (ver «El visor»).
 1. Escribe `build/NN_fase.py`. Ha de poder ejecutarse sobre el `.blend` de la fase anterior y ser **idempotente** (si un objeto ya existe, lo reutiliza o lo rehace; nunca duplica). Usa las recetas de `references/recetas-bpy.md`.
 2. Ejecútalo (ver «Ejecutar»).
 3. **Bucle de revisión** (hasta 3 vueltas):
-   - `scripts/inspeccion.py` → JSON con objetos flotando, que se atraviesan, escala sin aplicar, materiales por defecto, nombres por defecto, polígonos, cámara, luz y color.
-   - `scripts/render_vistas.py` → `renders/revision/hoja.png` con 4 vistas (cámara principal, frente, ¾ y cenital) en una sola imagen. Ábrela con Read.
+   - `scripts/inspeccion.py` con `salida` = `<proyecto>/renders/revision` (siempre: ahí deja `inspeccion.json` para el crítico) → objetos que flotan, se hunden o se atraviesan, escala sin aplicar, materiales y nombres por defecto, albedo y saturación fuera de lo físico, texturas que faltan o sin UV, proporción principal:relleno, polígonos, color, medidas fuera de `plan.json` y **encuadre** (`escena.encuadre`: protagonista, % del cuadro que ocupa, distancia al tercio más cercano, márgenes y qué corta el borde).
+   - `scripts/render_vistas.py` → `renders/revision/hoja.png` con 4 vistas (cámara principal con su formato real, frente, ¾ y cenital; en las auxiliares quita techo y muros que tapan) y `exposicion_principal` (% quemado, % negro, contraste). Ábrela con Read. En la fase 2 añade `clay: 1` para juzgar formas sin materiales.
    - Compara con PLAN.md, ARTE.md y `refs/`. Escribe una lista corta de fallos, corrige en el `build/NN_fase.py` y repite.
    - En las fases 1–3 basta Eevee a 800 px por vista. En la 4 y la 5, Cycles con pocas muestras, porque la luz de Eevee engaña.
 4. **Crítico independiente** al cerrar las fases 2, 4 y 5: lanza un subagente (`Agent`, general-purpose) con el texto de `references/critico.md`. No le cuentes cómo lo hiciste: solo rutas a ARTE.md, PLAN.md, refs, la hoja y el JSON. Corrige lo que devuelva con prioridad alta.
@@ -104,7 +118,8 @@ python3 <skill>/scripts/visor/servidor.py "<proyecto>" --abrir
 En Windows, `python` o `py` en vez de `python3`.
 Imprime `VISOR_URL http://127.0.0.1:8765/` (o el siguiente puerto libre; con `#galeria=<carpeta>` abre directamente la galería) y, con `--abrir`, lo abre en el navegador por defecto. Solo escucha en 127.0.0.1 y no necesita instalar nada.
 - **Necesita WebGL.** El navegador integrado de la app de Claude no lo tiene: dibuja los paneles pero no el 3D. Dile al usuario que lo abra en Chrome, Edge, Safari o Firefox.
-- Si el servidor ya corre (otra sesión), reutiliza la URL en vez de lanzar otro.
+- Si ya hay un visor corriendo (otra sesión), pide `<url>/api/estado` y mira `proyecto`: si es esta carpeta, reutiliza la URL; si es otra, arranca uno nuevo (cogerá el siguiente puerto).
+- Solo atiende a `127.0.0.1`/`localhost` (rechaza otros nombres de host y escrituras desde otras webs) y del proyecto solo sirve modelos, JSON e imágenes.
 
 **Qué hace el usuario allí:**
 - **Galería** (pestaña o `V`): cuadrícula de tarjetas con una miniatura de cada `.glb`, su carpeta, tamaño y fecha. Buscador (`/`), orden por nombre, recientes o tamaño, filtro por subcarpeta y grupos por subcarpeta. Clic en una tarjeta → ese modelo en 3D; «Ver juntos en 3D» → los filtrados en rejilla (botón *Igualar* para verlos al mismo tamaño o a escala real). Las miniaturas se hacen en segundo plano, solo las que están a la vista, y se guardan en caché del navegador hasta que el `.glb` cambie.
@@ -116,13 +131,13 @@ Imprime `VISOR_URL http://127.0.0.1:8765/` (o el siguiente puerto libre; con `#g
 
 **Exportar** (al cerrar cada fase y cuando el usuario quiera ver algo):
 ```python
-exec(open("<skill>/scripts/exportar_glb.py").read(),
+exec(open(r"<skill>/scripts/exportar_glb.py", encoding="utf-8").read(),
      {"__name__": "__main__", "DIRECTOR_ARGS": {"salida": "/ruta/proyecto/visor", "fase": "02_modelado"}})
 ```
-Escribe `visor/escena.glb` (modificadores aplicados), `visor/objetos/<objeto>.glb` (cada objeto raíz, para verlos uno a uno), `visor/escena.json` (luces, cámara y materiales en unidades y ejes de Blender) y, con `fase`, `visor/historial/<fase>.glb`.
+Escribe `visor/escena.glb` (modificadores aplicados, sin lo oculto al render, con las instancias de Geometry Nodes), `visor/objetos/<objeto>.glb` (cada objeto raíz, para verlos uno a uno), `visor/escena.json` (luces, cámara y materiales en unidades y ejes de Blender) y, con `fase`, `visor/historial/<fase>.glb`.
 
 **Aplicar lo que tocó el usuario** (al empezar cada fase, cuando diga «aplica los ajustes» o antes del render final):
-1. `scripts/aplicar_ajustes.py` con `ajustes` = `<proyecto>/ajustes.json`. Cambia materiales Principled, luces (energía, color o temperatura, posición) y cámara (posición, a dónde mira, focal) y archiva el archivo en `visor/ajustes_aplicados/`. Con `simular: 1` solo informa.
+1. `scripts/aplicar_ajustes.py` con `ajustes` = `<proyecto>/ajustes.json`. Cambia materiales Principled, luces (energía, color o temperatura, posición) y cámara (posición, a dónde mira, focal) y archiva el archivo en `visor/ajustes_aplicados/` (lo mueve antes de leerlo: lo que el usuario toque mientras tanto queda para la próxima). Con `simular: 1` solo informa. Sin interfaz guarda el `.blend` al acabar; con MCP, guarda versión tú.
 2. **Lleva cada valor aplicado a su `build/NN_fase.py`** (la llamada a `material()`, `luz()` o `camara()`). El código es la fuente de verdad: si no, el próximo `build` deshace el ajuste.
 3. Lee el informe: lo que quedó en `omitidos` (color con textura, rugosidad conectada a otros nodos, nombres que ya no existen) díselo al usuario en una línea.
 4. Guarda versión y vuelve a exportar: el visor se recarga con los valores nuevos.
@@ -133,23 +148,24 @@ Escribe `visor/escena.glb` (modificadores aplicados), `visor/objetos/<objeto>.gl
 
 - **Con MCP:** manda una sola línea a la herramienta de ejecutar código:
   ```python
-  exec(open("/ruta/absoluta/build/02_modelado.py").read(), {"__name__": "__main__"})
+  exec(open(r"/ruta/absoluta/build/02_modelado.py", encoding="utf-8").read(), {"__name__": "__main__"})
   ```
-  Los scripts del skill están en `<skill>/scripts/`; en `open()` pon la ruta absoluta (expande `~`). Las opciones van en el diccionario:
+  Los scripts del skill están en `<skill>/scripts/`; en `open()` pon la ruta absoluta (expande `~`) con barras `/` también en Windows, y siempre `encoding="utf-8"` (los scripts llevan tildes y en Windows fallan sin él). Las opciones van en el diccionario:
   ```python
-  exec(open("<skill>/scripts/render_vistas.py").read(),
+  exec(open(r"<skill>/scripts/render_vistas.py", encoding="utf-8").read(),
        {"__name__": "__main__", "DIRECTOR_ARGS": {"salida": "/ruta/proyecto/renders/revision", "motor": "eevee"}})
   ```
   Ambos imprimen su resultado entre marcas (`DIRECTOR_…_INICIO` / `_FIN`) y `inspeccion.py` además lo guarda en `inspeccion.json` dentro de `salida`.
-  Si los scripts del skill fallan en tu versión de Blender, arréglalos en el propio skill (no en una copia) para que la próxima vez funcionen.
+  Si los scripts del skill fallan en tu versión de Blender, arréglalos donde se mantienen: si existe `~/blender-director` (el repositorio), ahí; si el skill vino instalado como plugin (su ruta está dentro de una caché de plugins), no lo edites, porque se pierde al actualizar: arregla una copia en el proyecto para seguir y dile al usuario qué falla para llevarlo al repositorio.
   Scripts largos en un archivo, no pegados en el mensaje: se ven, se versionan y no se cortan.
 - **Sin interfaz (Bash):**
   ```bash
+  "$BLENDER" -b --factory-startup -P build/01_blockout.py      # fase 1: escena de fábrica; empieza con limpiar_escena()
   "$BLENDER" -b versiones/escena_v01.blend -P build/02_modelado.py
   "$BLENDER" -b versiones/escena_v02.blend -P <skill>/scripts/render_vistas.py -- --salida renders/revision
   ```
   En Windows (PowerShell): `& "C:\Program Files\Blender Foundation\Blender 4.2\blender.exe" -b ... -P ...`.
-  Recuerda que sin interfaz los cambios no se guardan solos: el `build/` de cada fase termina guardando su versión.
+  Recuerda que sin interfaz los cambios no se guardan solos: el `build/` de cada fase termina guardando su versión. `--factory-startup` evita que los add-ons y la escena de inicio del usuario se cuelen en la fase 1.
 - **Python que puede colgar Blender** (bucles enormes, Booleans sobre mallas densas, subdivisión alta): guarda versión antes.
 
 ## Assets externos
@@ -174,8 +190,8 @@ Escribe `visor/escena.glb` (modificadores aplicados), `visor/objetos/<objeto>.gl
 | `references/calidad.md` | Al planificar y en cada revisión: lo que delata un 3D hecho por IA, medidas reales, materiales, luz, cámara, composición |
 | `references/recetas-bpy.md` | Antes de escribir cada `build/*.py`: cambios de API por versión y recetas probadas |
 | `references/critico.md` | Al lanzar el subagente crítico |
-| `scripts/inspeccion.py` | En cada vuelta de revisión |
-| `scripts/render_vistas.py` | En cada vuelta de revisión y para el render final |
+| `scripts/inspeccion.py` | En cada vuelta de revisión (siempre con `salida`; lee `plan.json`) |
+| `scripts/render_vistas.py` | En cada vuelta de revisión (`clay: 1` en la fase 2) y para el render final (`final: 1`) |
 | `scripts/exportar_glb.py` | Al cerrar cada fase: exporta al visor |
 | `scripts/aplicar_ajustes.py` | Al empezar cada fase si existe `ajustes.json` |
 | `scripts/visor/servidor.py` | Al empezar: sirve el visor (`index.html`, `app.js`, Three.js r160 en `vendor/`) |

@@ -10,7 +10,7 @@ Las luces no van dentro del .glb: el visor las crea desde escena.json para que
 las de área y los vatios de Blender se puedan ajustar y volver a Blender.
 
 Uso con MCP (ruta absoluta):
-    exec(open("/ruta/a/blender-director/scripts/exportar_glb.py").read(),
+    exec(open(r"/ruta/a/blender-director/scripts/exportar_glb.py", encoding="utf-8").read(),
          {"__name__": "__main__", "DIRECTOR_ARGS": {"salida": "/ruta/proyecto/visor", "fase": "02_modelado"}})
 
 Sin interfaz:
@@ -74,12 +74,24 @@ def exportar(ruta, seleccion):
     """Llama al exportador glTF solo con las opciones que existan en esta versión."""
     deseadas = {
         "filepath": ruta, "export_format": "GLB", "use_selection": seleccion, "use_visible": True,
+        "use_renderable": True,      # fuera cortadores booleanos y originales ocultos al render
+        "export_gn_mesh": True,      # instancias de Geometry Nodes (dispersión)
         "export_apply": True, "export_cameras": True, "export_lights": False, "export_extras": True,
         "export_yup": True, "export_materials": "EXPORT", "export_animations": False,
     }
     disponibles = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
     args = {k: v for k, v in deseadas.items() if k in disponibles}
     bpy.ops.export_scene.gltf(**args)
+
+
+def rango_dir(sock):
+    """Si el socket viene de un nodo DIR_Rango (variar_rugosidad de las recetas), su centro."""
+    if sock is None or not sock.is_linked:
+        return None
+    n = sock.links[0].from_node
+    if n.type == 'MAP_RANGE' and n.name.startswith("DIR_Rango"):
+        return (n.inputs[3].default_value + n.inputs[4].default_value) / 2
+    return None
 
 
 def principled(mat):
@@ -102,6 +114,22 @@ class MaterialesPlanos:
     paleta); al salir se restaura todo."""
 
     ENTRADAS = (("Base Color", "diffuse_color"), ("Roughness", "roughness"), ("Metallic", "metallic"))
+    DE_FABRICA = {"Base Color": (0.8, 0.8, 0.8), "Roughness": 0.5, "Metallic": 0.0}
+
+    @classmethod
+    def valor_plano(cls, m, sock, nombre, attr):
+        """Valor que representa la entrada: centro de DIR_Rango, si no el valor del socket (el que fijó
+        material() de las recetas) y, si ese sigue de fábrica, el de vista del material."""
+        c = rango_dir(sock)
+        if c is not None:
+            return c
+        v = tuple(sock.default_value) if hasattr(sock.default_value, "__len__") else sock.default_value
+        fab = cls.DE_FABRICA[nombre]
+        de_fabrica = all(abs(a - b) < 1e-4 for a, b in zip(v[:3], fab)) if isinstance(v, tuple) else abs(v - fab) < 1e-4
+        if de_fabrica:
+            vista = getattr(m, attr)
+            return tuple(vista) if hasattr(vista, "__len__") else vista
+        return v
 
     def __init__(self, objetos):
         self.mats = {sl.material for ob in objetos for sl in ob.material_slots if sl.material}
@@ -127,9 +155,11 @@ class MaterialesPlanos:
                     continue
                 desde = sock.links[0].from_socket
                 previo = tuple(sock.default_value) if hasattr(sock.default_value, "__len__") else sock.default_value
+                v = self.valor_plano(m, sock, nombre, attr)
                 nt.links.remove(sock.links[0])
-                v = getattr(m, attr)
-                sock.default_value = tuple(v) if hasattr(v, "__len__") else v
+                if isinstance(v, tuple) and isinstance(previo, tuple) and len(v) != len(previo):
+                    v = (tuple(v) + (1.0,))[:len(previo)]
+                sock.default_value = v
                 self.guardado.append((nt, sock, desde, previo))
                 self.cambiados.add(m.name)
         return self
@@ -153,15 +183,19 @@ def datos_materiales(objetos):
                 salida[m.name] = {"principled": False}
                 continue
             base = entrada(p, "Base Color")
+            rug = entrada(p, "Roughness")
+            met = entrada(p, "Metallic")
             emis = entrada(p, "Emission Color", "Emission")
             fuerza = entrada(p, "Emission Strength")
             salida[m.name] = {
                 "principled": True,
-                "color": lineal_a_hex(base.default_value),
+                "color": lineal_a_hex(MaterialesPlanos.valor_plano(m, base, "Base Color", "diffuse_color")
+                                      if base.is_linked and not MaterialesPlanos._de_imagen(base.links[0]) else base.default_value),
                 "color_con_textura": base.is_linked,
-                "rugosidad": r(entrada(p, "Roughness").default_value, 3),
-                "rugosidad_con_nodos": entrada(p, "Roughness").is_linked,
-                "metal": r(entrada(p, "Metallic").default_value, 3),
+                "rugosidad": r(MaterialesPlanos.valor_plano(m, rug, "Roughness", "roughness") if rug.is_linked else rug.default_value, 3),
+                "rugosidad_con_nodos": rug.is_linked and rango_dir(rug) is None,
+                "rugosidad_con_rango": rango_dir(rug) is not None,
+                "metal": r(MaterialesPlanos.valor_plano(m, met, "Metallic", "metallic") if met.is_linked else met.default_value, 3),
                 "emision": lineal_a_hex(emis.default_value) if emis else "#000000",
                 "emision_fuerza": r(fuerza.default_value, 3) if fuerza else 0.0,
             }
@@ -209,6 +243,7 @@ def datos_camara(escena, centro):
         "nombre": cam.name, "posicion": vec(pos), "direccion": vec(direccion), "arriba": vec(q @ Vector((0, 1, 0))),
         "mirar_a": vec(pos + direccion * dist), "focal_mm": r(d.lens, 2), "sensor_mm": r(d.sensor_width, 2),
         "sensor_fit": d.sensor_fit, "aspecto": r(aspecto, 4), "tipo": d.type, "escala_orto": r(d.ortho_scale, 3),
+        "shift": [r(d.shift_x, 4), r(d.shift_y, 4)],
         "resolucion": [rend.resolution_x, rend.resolution_y],
         "dof": {"activo": bool(d.dof.use_dof), "f": r(d.dof.aperture_fstop, 2),
                 "foco": d.dof.focus_object.name if d.dof.focus_object else None},
@@ -235,12 +270,29 @@ def main():
         mn = mx = Vector((0, 0, 0))
     centro = (mn + mx) / 2
 
+    info = {
+        "version": 1,
+        "blender": bpy.app.version_string,
+        "archivo": bpy.data.filepath or None,
+        "exportado": datetime.datetime.now().isoformat(timespec="seconds"),
+        "fase": o["fase"],
+        "ejes": "Blender: metros, Z arriba",
+        "glb": "escena.glb",
+        "limites": {"min": vec(mn), "max": vec(mx)},
+        "objetos": sorted(ob.name for ob in visibles if ob.type == 'MESH'),
+        "luces": [datos_luz(ob) for ob in visibles if ob.type == 'LIGHT'],
+        "camara": datos_camara(escena, centro),
+        "materiales": datos_materiales(mallas),
+    }
+    ruta_info = os.path.join(o["salida"], "escena.json")
     ruta_escena = os.path.join(o["salida"], "escena.glb")
     escritos = {"escena": ruta_escena, "objetos": [], "historial": None}
     planos = MaterialesPlanos(mallas)
     try:
         planos.__enter__()
         exportar(ruta_escena, False)
+        with open(ruta_info, "w", encoding="utf-8") as f:   # antes que objetos/: el visor recarga con todo al día
+            json.dump(info, f, ensure_ascii=False, indent=1)
 
         if o["fase"]:
             hist = os.path.join(o["salida"], "historial")
@@ -286,23 +338,6 @@ def main():
         avisos.append(f"{len(planos.cambiados)} materiales procedurales exportados al visor con su color de vista "
                       "(sin el detalle de los nodos): para verlos fieles, hornea texturas")
 
-    info = {
-        "version": 1,
-        "blender": bpy.app.version_string,
-        "archivo": bpy.data.filepath or None,
-        "exportado": datetime.datetime.now().isoformat(timespec="seconds"),
-        "fase": o["fase"],
-        "ejes": "Blender: metros, Z arriba",
-        "glb": "escena.glb",
-        "limites": {"min": vec(mn), "max": vec(mx)},
-        "objetos": sorted(ob.name for ob in visibles if ob.type == 'MESH'),
-        "luces": [datos_luz(ob) for ob in visibles if ob.type == 'LIGHT'],
-        "camara": datos_camara(escena, centro),
-        "materiales": datos_materiales(mallas),
-    }
-    ruta_info = os.path.join(o["salida"], "escena.json")
-    with open(ruta_info, "w", encoding="utf-8") as f:
-        json.dump(info, f, ensure_ascii=False, indent=1)
 
     resultado = {
         "carpeta": o["salida"], "escena_glb": escritos["escena"], "escena_json": ruta_info,

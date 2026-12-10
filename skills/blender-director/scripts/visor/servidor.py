@@ -9,6 +9,10 @@ proyecto de Blender: los .glb que exporta `exportar_glb.py`, su `escena.json`
 
 Solo escucha en 127.0.0.1. Sin dependencias: biblioteca estándar de Python 3.8+.
 
+Seguridad: solo atiende peticiones cuyo Host sea 127.0.0.1/localhost con su puerto
+(protege del «DNS rebinding»), rechaza escrituras que vengan de otra web (Origin) o que
+no sean application/json, y del proyecto solo sirve modelos, JSON e imágenes.
+
 API:
     GET  /api/estado        lista de .glb y escena.json del proyecto (con fecha de cambio)
     GET  /api/ajustes       contenido de <proyecto>/ajustes.json ({} si no existe)
@@ -42,7 +46,12 @@ TIPOS = {
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".hdr": "application/octet-stream",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
 }
+# Del proyecto solo se sirve lo que el visor necesita (no .blend, .py, refs privadas…)
+SERVIBLES_PROYECTO = {".glb", ".gltf", ".bin", ".json", ".png", ".jpg", ".jpeg", ".webp", ".hdr", ".exr", ".ktx2"}
+HOSTS_LOCALES = {"127.0.0.1", "localhost", "[::1]"}
 
 
 def listar(proyecto):
@@ -87,7 +96,29 @@ class Manejador(SimpleHTTPRequestHandler):
         self._cabeceras(codigo, "application/json; charset=utf-8", len(cuerpo))
         self.wfile.write(cuerpo)
 
-    def _archivo(self, base, rel):
+    def _host_local(self):
+        """Host debe ser este servidor: una web ajena que apunte su dominio a 127.0.0.1
+        (DNS rebinding) llega con su propio nombre en Host y se rechaza."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        nombre, _, puerto = host.rpartition(":") if not host.endswith("]") else (host, "", "")
+        if not nombre:
+            nombre, puerto = host, ""
+        return nombre in HOSTS_LOCALES and (not puerto or puerto == str(self.server.server_address[1]))
+
+    def _origen_local(self):
+        origen = self.headers.get("Origin")
+        if not origen or origen == "null":
+            return origen is None
+        u = urlparse(origen)
+        return (u.hostname or "") in {"127.0.0.1", "localhost", "::1"} and u.port == self.server.server_address[1]
+
+    def _archivo(self, base, rel, solo=None):
+        if not rel or "\\" in rel or ":" in rel or rel.startswith(("/", "\\")):
+            # sin rutas absolutas, de unidad (C:) ni UNC (\\servidor): en Windows realpath
+            # podría llegar a contactar con otra máquina antes de la comprobación
+            return self._json({"error": "ruta no válida"}, HTTPStatus.FORBIDDEN)
+        if solo is not None and os.path.splitext(rel)[1].lower() not in solo:
+            return self._json({"error": "tipo de archivo no servido"}, HTTPStatus.FORBIDDEN)
         base = os.path.realpath(base)
         ruta = os.path.realpath(os.path.join(base, rel))
         if ruta != base and not ruta.startswith(base + os.sep):
@@ -102,6 +133,8 @@ class Manejador(SimpleHTTPRequestHandler):
         self.wfile.write(datos)
 
     def do_GET(self):
+        if not self._host_local():
+            return self._json({"error": "host no permitido"}, HTTPStatus.FORBIDDEN)
         ruta = unquote(urlparse(self.path).path)
         if ruta == "/api/estado":
             modelos, escenas = listar(self.proyecto)
@@ -123,12 +156,18 @@ class Manejador(SimpleHTTPRequestHandler):
             except (OSError, ValueError) as e:
                 return self._json({"error": f"ajustes.json ilegible: {e}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
         if ruta.startswith("/proyecto/"):
-            return self._archivo(self.proyecto, ruta[len("/proyecto/"):])
+            return self._archivo(self.proyecto, ruta[len("/proyecto/"):], SERVIBLES_PROYECTO)
         if ruta in ("/", ""):
             ruta = "/index.html"
-        return self._archivo(AQUI, ruta.lstrip("/"))
+        return self._archivo(AQUI, ruta[1:])
 
     def do_POST(self):
+        if not self._host_local():
+            return self._json({"error": "host no permitido"}, HTTPStatus.FORBIDDEN)
+        if not self._origen_local():
+            return self._json({"error": "origen no permitido"}, HTTPStatus.FORBIDDEN)
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            return self._json({"error": "se espera application/json"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
         ruta = urlparse(self.path).path
         if ruta != "/api/ajustes":
             return self._json({"error": "no encontrado"}, HTTPStatus.NOT_FOUND)

@@ -23,6 +23,16 @@ from mathutils import Vector, Matrix
 
 ESC = bpy.context.scene
 
+def limpiar_escena():
+    """Escena vacía para la fase 1: quita el cubo, la luz y la cámara de inicio y los
+    datos huérfanos. Úsala solo al empezar un proyecto nuevo, nunca sobre uno existente."""
+    for ob in list(bpy.data.objects):
+        bpy.data.objects.remove(ob, do_unlink=True)
+    for coleccion_datos in (bpy.data.meshes, bpy.data.materials, bpy.data.lights, bpy.data.cameras):
+        for d in list(coleccion_datos):
+            if d.users == 0:
+                coleccion_datos.remove(d)
+
 def coleccion(nombre, padre=None):
     col = bpy.data.collections.get(nombre)
     if col is None:
@@ -151,6 +161,8 @@ def material(nombre, color="#CCCCCC", rugosidad=0.5, metal=0.0, **entradas):
     bsdf.inputs["Base Color"].default_value = (*col, 1.0)
     bsdf.inputs["Roughness"].default_value = rugosidad
     bsdf.inputs["Metallic"].default_value = metal
+    # los mismos valores en la vista del material: los usan el modo sólido y el visor
+    mat.diffuse_color = (*col, 1.0); mat.roughness = rugosidad; mat.metallic = metal
     for k, v in entradas.items():
         bsdf.inputs[k].default_value = v
     return mat
@@ -224,7 +236,15 @@ def hdri(ruta, fuerza=1.0, rotacion_z_grados=0.0):
 
 def color_mundo(hex_color="#20242C", fuerza=0.3):
     w = ESC.world or bpy.data.worlds.new("Mundo"); ESC.world = w
-    fondo = next(x for x in w.node_tree.nodes if x.type == 'BACKGROUND')
+    try:
+        w.use_nodes = True         # un mundo nuevo en 4.x no tiene árbol de nodos
+    except Exception:
+        pass
+    n, l = w.node_tree.nodes, w.node_tree.links
+    fondo = next((x for x in n if x.type == 'BACKGROUND'), None) or n.new("ShaderNodeBackground")
+    salida = next((x for x in n if x.type == 'OUTPUT_WORLD'), None) or n.new("ShaderNodeOutputWorld")
+    if not salida.inputs["Surface"].is_linked:
+        l.new(fondo.outputs["Background"], salida.inputs["Surface"])
     fondo.inputs["Color"].default_value = (*hex_lineal(hex_color), 1)
     fondo.inputs["Strength"].default_value = fuerza
 ```
@@ -249,7 +269,10 @@ def luz(nombre, tipo='AREA', potencia=200, temp_k=5500, pos=(2, -2, 3), mirar=(0
     datos = bpy.data.lights.get(nombre) or bpy.data.lights.new(nombre, tipo)
     datos.type = tipo
     datos.energy = potencia
-    datos.color = kelvin(temp_k)
+    if hasattr(datos, "use_temperature"):   # versiones con temperatura nativa: sin teñir dos veces
+        datos.use_temperature = True; datos.temperature = temp_k; datos.color = (1, 1, 1)
+    else:
+        datos.color = kelvin(temp_k)
     if tipo == 'AREA':
         datos.shape = 'RECTANGLE'; datos.size = tamano; datos.size_y = tamano * 0.6
     elif tipo == 'SUN':
