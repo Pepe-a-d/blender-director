@@ -95,6 +95,52 @@ def entrada(nodo, *nombres):
     return None
 
 
+class MaterialesPlanos:
+    """El exportador glTF solo entiende Principled con valores o texturas de imagen. Si el color, la rugosidad
+    o el metal vienen de nodos procedurales, el material llega blanco al visor. Mientras dura la exportación,
+    esas entradas se desconectan y toman el color, la rugosidad y el metal de vista del material (los de la
+    paleta); al salir se restaura todo."""
+
+    ENTRADAS = (("Base Color", "diffuse_color"), ("Roughness", "roughness"), ("Metallic", "metallic"))
+
+    def __init__(self, objetos):
+        self.mats = {sl.material for ob in objetos for sl in ob.material_slots if sl.material}
+        self.guardado = []
+        self.cambiados = set()
+
+    @staticmethod
+    def _de_imagen(link):
+        n = link.from_node
+        while n.type == 'REROUTE' and n.inputs[0].is_linked:
+            n = n.inputs[0].links[0].from_node
+        return n.type == 'TEX_IMAGE'
+
+    def __enter__(self):
+        for m in self.mats:
+            p = principled(m)
+            if p is None:
+                continue
+            nt = m.node_tree
+            for nombre, attr in self.ENTRADAS:
+                sock = entrada(p, nombre)
+                if sock is None or not sock.is_linked or self._de_imagen(sock.links[0]):
+                    continue
+                desde = sock.links[0].from_socket
+                previo = tuple(sock.default_value) if hasattr(sock.default_value, "__len__") else sock.default_value
+                nt.links.remove(sock.links[0])
+                v = getattr(m, attr)
+                sock.default_value = tuple(v) if hasattr(v, "__len__") else v
+                self.guardado.append((nt, sock, desde, previo))
+                self.cambiados.add(m.name)
+        return self
+
+    def __exit__(self, *exc):
+        for nt, sock, desde, previo in reversed(self.guardado):
+            sock.default_value = previo
+            nt.links.new(desde, sock)
+        return False
+
+
 def datos_materiales(objetos):
     salida = {}
     for ob in objetos:
@@ -191,7 +237,9 @@ def main():
 
     ruta_escena = os.path.join(o["salida"], "escena.glb")
     escritos = {"escena": ruta_escena, "objetos": [], "historial": None}
+    planos = MaterialesPlanos(mallas)
     try:
+        planos.__enter__()
         exportar(ruta_escena, False)
 
         if o["fase"]:
@@ -230,9 +278,13 @@ def main():
                 if f.lower().endswith(".glb") and os.path.splitext(f)[0].lower() not in usados:
                     os.remove(os.path.join(carpeta, f))
     finally:
+        planos.__exit__(None, None, None)
         for x in vl.objects:
             x.select_set(x in seleccion_previa)
         vl.objects.active = activo_previo
+    if planos.cambiados:
+        avisos.append(f"{len(planos.cambiados)} materiales procedurales exportados al visor con su color de vista "
+                      "(sin el detalle de los nodos): para verlos fieles, hornea texturas")
 
     info = {
         "version": 1,

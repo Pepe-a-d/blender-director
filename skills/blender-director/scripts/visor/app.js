@@ -45,7 +45,7 @@ function aviso(texto, mal = false, ms = 3500) {
 }
 
 // ───────────────────────── estado ─────────────────────────
-const OPC_DEF = { malla: false, rejilla: true, sombras: true, ayudantes: true, igualar: true, fondo: 0, exposicion: 1, ambiente: 0.5 };
+const OPC_DEF = { maqueta: true, malla: false, rejilla: true, sombras: true, ayudantes: true, igualar: true, fondo: 0, exposicion: 1, ambiente: 0.5 };
 const S = {
   estado: null, firmaArchivos: '',
   ajustes: {}, ajustesConocido: null, pendiente: false, guardando: 0, ultimoGuardado: 0, guardarT: null,
@@ -106,6 +106,7 @@ function bucle() {
   requestAnimationFrame(bucle);
   controles.update();
   if (cajaSel) cajaSel.update();
+  aplicarCorte();
   actualizarEtiquetas();
   renderer?.render(escena, camara);
 }
@@ -122,7 +123,7 @@ function aplicarOpciones() {
     if ('envMapIntensity' in m) m.envMapIntensity = S.opc.ambiente;
     m.needsUpdate = true;
   }
-  const marcar = { '#btn-malla': S.opc.malla, '#btn-rejilla': S.opc.rejilla, '#btn-sombras': S.opc.sombras, '#btn-ayudantes': S.opc.ayudantes, '#btn-igualar': S.opc.igualar };
+  const marcar = { '#btn-maqueta': S.opc.maqueta, '#btn-malla': S.opc.malla, '#btn-rejilla': S.opc.rejilla, '#btn-sombras': S.opc.sombras, '#btn-ayudantes': S.opc.ayudantes, '#btn-igualar': S.opc.igualar };
   for (const [sel, on] of Object.entries(marcar)) $(sel).classList.toggle('on', on);
   $('#exposicion').value = S.opc.exposicion;
   $('#ambiente').value = S.opc.ambiente;
@@ -200,6 +201,9 @@ function limpiar() {
   Object.assign(S, { raiz: null, objetos: [], materiales: new Map(), info: null, rutaInfo: null, camaraGltf: null,
     luces: [], etiquetas: [], seleccion: null, aislado: null });
   S.cargados = new Map();
+  S.corte = null;
+  S.horneado = false;
+  $('#btn-maqueta').style.display = 'none';
 }
 
 function infoMasCercano(ruta) {
@@ -220,6 +224,15 @@ function prepararModelo(gltf) {
     if (asoc && asoc.nodes !== undefined) o.userData.nombreBlender = json.nodes[asoc.nodes]?.name || o.name;
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = true;
+      // Luz horneada en Cycles (materiales «Horneado_*»): la textura ya es la imagen final, con la
+      // gestión de color de Blender; se muestra tal cual, sin luces ni tone mapping del visor.
+      const horneado = (m) => m && /^Horneado_/.test(m.name || '') && m.emissiveMap;
+      if ([].concat(o.material).some(horneado)) {
+        const conv = (m) => horneado(m) ? new THREE.MeshBasicMaterial({ name: m.name, map: m.emissiveMap, toneMapped: false }) : m;
+        o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+        o.castShadow = o.receiveShadow = false;
+        S.horneado = true;
+      }
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         const n = m.name || '(sin nombre)';
         if (!S.materiales.has(n)) S.materiales.set(n, []);
@@ -278,6 +291,7 @@ async function abrirArchivo(ruta, { conservar = false } = {}) {
     sobrantes.forEach((o) => o.parent.remove(o));
   }
   if (gltf.cameras?.length) S.camaraGltf = gltf.cameras[0];
+  prepararCorte();
 
   const lim = limitesDe(S.raiz);
   S.centro.copy(lim.centro); S.radio = lim.radio;
@@ -413,6 +427,9 @@ function crearLuz(base) {
     luz.position.copy(pos);
     luz.lookAt(pos.clone().add(dir));
     ayudante = new RectAreaLightHelper(luz);
+    // solo el contorno: el panel relleno es un cuadrado blanco opaco que tapa el modelo.
+    // Se oculta, no se quita: RectAreaLightHelper usa children[0] en cada fotograma y sin él se rompe el bucle de dibujo.
+    for (const c of ayudante.children) if (c.isMesh) c.visible = false;
   } else {
     luz = new THREE.PointLight(color, intensidad(d), 0, 2);
     luz.position.copy(pos);
@@ -451,6 +468,10 @@ function construirLuces() {
     const hemi = new THREE.HemisphereLight(0xffffff, 0x404040, 0.7);
     extras.add(clave, clave.target, hemi);
     S.luces = [{ nombre: null, luz: clave, ayudante: null, porDefecto: true }, { nombre: null, luz: hemi, ayudante: null, porDefecto: true }];
+  }
+  if (S.horneado) { // la luz ya está en las texturas: sin bolas de ayuda que tapen
+    for (const l of S.luces) if (l.ayudante) { extras.remove(l.ayudante); l.ayudante.dispose?.(); l.ayudante = null; }
+    aviso('Luz horneada en Cycles: así se ve el render. Los cambios de luz del panel no se ven aquí.', false, 6000);
   }
 }
 
@@ -541,8 +562,85 @@ function visibilidad() {
     const dueno = objetoDe(o);
     const oculto = dueno && [...S.ocultos].some((n) => esDe(o, S.objetos.find((x) => x.nombre === n)?.obj));
     const fueraDeAislado = S.aislado && !esDe(o, S.aislado);
-    o.visible = !oculto && !fueraDeAislado;
+    o.userData.visBase = !oculto && !fueraDeAislado;
+    o.visible = o.userData.visBase;
   });
+  aplicarCorte();
+}
+
+// ───────────────────────── maqueta ─────────────────────────
+// En escenas de interior, quita el techo y los muros que quedan entre la cámara y la sala,
+// como en una maqueta: se gira alrededor y siempre se ve el interior. Se reconoce por nombres.
+const RE_ARQ = /^(techo|ceiling|pared|muro|wall|pilar|column|rodapie|skirting|ventana|window|puerta|door|cortina|curtain|interruptor|enchufe|exterior)/i;
+const RE_SUELO = /^(suelo|floor)/i;
+function nombreArq(o) {
+  while (o && o !== S.raiz) {
+    const n = o.userData.nombreBlender || o.name || '';
+    if (RE_ARQ.test(n) || RE_SUELO.test(n)) return n;
+    o = o.parent;
+  }
+  return '';
+}
+function prepararCorte() {
+  S.corte = null;
+  if (!S.raiz || S.vista.modo !== 'archivo') return;
+  S.raiz.updateMatrixWorld(true);
+  const suelos = [], arq = new THREE.Box3(), piezas = [];
+  S.raiz.traverse((o) => {
+    if (!o.isMesh) return;
+    const n = nombreArq(o);
+    if (!n) return;
+    const b = new THREE.Box3().setFromObject(o);
+    if (RE_SUELO.test(n)) { suelos.push(b); return; }
+    if (/^exterior/i.test(n)) { piezas.push({ o, tipo: 'fuera' }); return; }
+    arq.union(b);
+    piezas.push({ o, b, n });
+  });
+  if (!piezas.length || !suelos.length) return;
+  // el suelo interior (parqué) y no la losa que entra bajo los muros: el menor de los grandes
+  const area = (b) => (b.max.x - b.min.x) * (b.max.z - b.min.z);
+  const mayor = Math.max(...suelos.map(area));
+  const suelo = suelos.filter((b) => area(b) >= mayor * 0.5).sort((a, b) => area(a) - area(b))[0];
+  const alto = arq.isEmpty() ? suelo.max.y + 2.6 : arq.max.y;
+  const sala = suelo.clone(); sala.max.y = alto;
+  const tam = sala.getSize(new THREE.Vector3());
+  const margen = Math.max(0.45, 0.15 * Math.min(tam.x, tam.z));
+  for (const p of piezas) {
+    if (p.tipo) continue;
+    const c = p.b.getCenter(new THREE.Vector3()), s = p.b.getSize(new THREE.Vector3());
+    if (/^(techo|ceiling)/i.test(p.n) || (s.y < 0.3 && c.y > alto - 0.3 && s.x > tam.x * 0.5)) { p.tipo = 'techo'; continue; }
+    p.lados = [];
+    if (c.x - sala.min.x < margen) p.lados.push(['x', -1, sala.min.x]);
+    if (sala.max.x - c.x < margen) p.lados.push(['x', 1, sala.max.x]);
+    if (c.z - sala.min.z < margen) p.lados.push(['z', -1, sala.min.z]);
+    if (sala.max.z - c.z < margen) p.lados.push(['z', 1, sala.max.z]);
+    p.tipo = p.lados.length ? 'muro' : 'dentro';
+  }
+  S.corte = { piezas, sala, alto };
+  $('#btn-maqueta').style.display = '';
+}
+function aplicarCorte() {
+  if (!S.corte) return;
+  const on = S.opc.maqueta && !S.vistaCamara, cam = camara.position;
+  for (const p of S.corte.piezas) {
+    let tapa = false;
+    if (on) {
+      if (p.tipo === 'fuera') tapa = true;
+      else if (p.tipo === 'techo') tapa = cam.y > S.corte.alto - 0.05;
+      else if (p.tipo === 'muro') tapa = p.lados.some(([eje, sg, v]) => (sg < 0 ? cam[eje] < v : cam[eje] > v));
+    }
+    p.o.visible = (p.o.userData.visBase ?? true) && !tapa;
+  }
+}
+function vistaPlanta() {
+  salirVistaCamara();
+  const caja = S.corte && S.opc.maqueta ? S.corte.sala : new THREE.Box3().setFromObject(S.raiz);
+  const c = caja.getCenter(new THREE.Vector3()), t = caja.getSize(new THREE.Vector3());
+  const medio = Math.max(t.x / camara.aspect, t.z) / 2;
+  const dist = medio / Math.tan(THREE.MathUtils.degToRad(camara.fov) / 2) * 1.15 + caja.max.y - c.y;
+  controles.target.set(c.x, caja.min.y, c.z);
+  camara.position.set(c.x, caja.min.y + dist, c.z + 0.001);
+  camara.updateProjectionMatrix();
 }
 
 function aislar(obj, { encuadre = true } = {}) {
@@ -557,7 +655,11 @@ function aislar(obj, { encuadre = true } = {}) {
 // ───────────────────────── cámara ─────────────────────────
 function encuadrar(obj) {
   salirVistaCamara();
-  const { centro, radio } = limitesDe(obj || S.raiz || escena);
+  let { centro, radio } = limitesDe(obj || S.raiz || escena);
+  if (S.corte && S.opc.maqueta && (!obj || obj === S.raiz)) {
+    const esf = S.corte.sala.getBoundingSphere(new THREE.Sphere());
+    centro = esf.center; radio = esf.radius;
+  }
   const dist = radio / Math.sin(THREE.MathUtils.degToRad(camara.fov) / 2) * 1.1;
   const dir = camara.position.clone().sub(controles.target);
   if (dir.lengthSq() < 1e-8) dir.set(1, 0.6, 1.4);
@@ -843,6 +945,8 @@ const alternar = (k) => { S.opc[k] = !S.opc[k]; aplicarOpciones(); };
 $('#btn-encuadrar').onclick = () => encuadrar(S.seleccion || S.aislado || S.raiz);
 $('#btn-camara').onclick = () => (S.vistaCamara ? salirVistaCamara() : ponerVistaCamara(true));
 $('#btn-malla').onclick = () => alternar('malla');
+$('#btn-maqueta').onclick = () => alternar('maqueta');
+$('#btn-planta').onclick = () => vistaPlanta();
 $('#btn-rejilla').onclick = () => alternar('rejilla');
 $('#btn-sombras').onclick = () => alternar('sombras');
 $('#btn-ayudantes').onclick = () => alternar('ayudantes');
@@ -866,6 +970,8 @@ addEventListener('keydown', (e) => {
   else if (k === 'c') S.vistaCamara ? salirVistaCamara() : ponerVistaCamara(true);
   else if (k === 'h') S.aislado ? aislar(null) : S.seleccion && aislar(S.seleccion);
   else if (k === 'w') alternar('malla');
+  else if (k === 'm') alternar('maqueta');
+  else if (k === 'p') vistaPlanta();
   else if (k === 'g') alternar('rejilla');
   else if (k === 's') alternar('sombras');
   else if (k === 'l') alternar('ayudantes');
@@ -935,7 +1041,8 @@ async function inicio() {
   if (hash.get('carpeta') !== null && modelos.some((m) => m.carpeta === hash.get('carpeta'))) await abrirCarpeta(hash.get('carpeta'));
   else if (hash.get('archivo') && modelos.some((m) => m.ruta === hash.get('archivo'))) await abrirArchivo(hash.get('archivo'));
   else if (modelos.length) {
-    const preferido = modelos.find((m) => m.nombre === 'escena.glb' && /(^|\/)visor$/.test(m.carpeta))
+    const preferido = modelos.find((m) => m.nombre === 'escena_horneada.glb' && /(^|\/)visor$/.test(m.carpeta))
+      || modelos.find((m) => m.nombre === 'escena.glb' && /(^|\/)visor$/.test(m.carpeta))
       || modelos.find((m) => m.nombre === 'escena.glb') || modelos[0];
     await abrirArchivo(preferido.ruta);
   }
