@@ -3,7 +3,8 @@
 
 Escribe a mano (Python puro) los .glb y el escena.json con la misma forma que
 genera exportar_glb.py: una mesa con taza, una silla, una lámpara y un suelo,
-luces de área y de punto, y una cámara.
+luces de área y de punto, y una cámara; y una biblioteca/ con 20 assets en
+cuatro subcarpetas para probar la galería.
 
     python3 crear_proyecto_prueba.py /ruta/proyecto_prueba
 """
@@ -200,6 +201,90 @@ OBJETOS = {  # nombre: [(subnombre, geometría, material)]
 }
 
 
+# ───────────── biblioteca de assets (para probar la galería con muchos archivos) ─────────────
+MATS.update({
+    "Madera_Nogal": ("#5b3a24", 0.5, 0.0, None), "Madera_Clara": ("#c9a27a", 0.6, 0.0, None),
+    "Tela_Verde": ("#4f7a5a", 0.95, 0.0, None), "Tela_Azul": ("#3d5a8a", 0.9, 0.0, None),
+    "Tela_Mostaza": ("#c99a2e", 0.9, 0.0, None), "Laton": ("#c8a25a", 0.25, 1.0, None),
+    "Cromo": ("#d9dde2", 0.08, 1.0, None), "Vidrio_Ambar": ("#c77a2a", 0.05, 0.0, None),
+    "Ceramica_Azul": ("#2f5d8c", 0.15, 0.0, None), "Ceramica_Terracota": ("#b5653d", 0.5, 0.0, None),
+    "Hoja": ("#3f7a3a", 0.6, 0.0, None), "Neon_Rosa": ("#ff4fa0", 0.4, 0.0, "#ff4fa0"),
+})
+
+
+def _mesa(w, d, alto, mat, pata=0.05):
+    return ([("Tablero", caja(w, d, 0.04, (0, 0, alto - 0.04)), mat)]
+            + [(f"Pata_{k + 1}", caja(pata, pata, alto - 0.04, (sx * (w / 2 - pata), sy * (d / 2 - pata), 0)), mat)
+               for k, (sx, sy) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)])])
+
+
+def _silla(tela, metal="Metal_Negro", respaldo=0.42):
+    return ([("Asiento", caja(0.46, 0.46, 0.06, (0, 0, 0.42)), tela),
+             ("Respaldo", caja(0.46, 0.05, respaldo, (0, -0.21, 0.48)), tela)]
+            + [(f"Pata_{k + 1}", cilindro(0.013, 0.42, (sx * 0.2, sy * 0.2, 0), lados=12), metal)
+               for k, (sx, sy) in enumerate([(-1, -1), (1, -1), (-1, 1), (1, 1)])])
+
+
+def _sofa(tela, plazas):
+    w = 0.85 * plazas + 0.3
+    return [("Base", caja(w, 0.9, 0.42, (0, 0, 0.08)), tela),
+            ("Respaldo", caja(w, 0.2, 0.45, (0, -0.35, 0.5)), tela),
+            ("Brazo_I", caja(0.15, 0.9, 0.25, (-w / 2 + 0.075, 0, 0.5)), tela),
+            ("Brazo_D", caja(0.15, 0.9, 0.25, (w / 2 - 0.075, 0, 0.5)), tela),
+            ("Patas", caja(w - 0.1, 0.8, 0.08, (0, 0, 0)), "Madera_Nogal")]
+
+
+def _estanteria(baldas, mat):
+    p = [("Lateral_I", caja(0.03, 0.32, 1.8, (-0.4, 0, 0)), mat), ("Lateral_D", caja(0.03, 0.32, 1.8, (0.4, 0, 0)), mat)]
+    return p + [(f"Balda_{k + 1}", caja(0.8, 0.32, 0.025, (0, 0, k * 1.77 / (baldas - 1))), mat) for k in range(baldas)]
+
+
+def _lampara(pantalla, alto, base="Laton"):
+    return [("Base", cilindro(0.12, 0.025, (0, 0, 0)), base),
+            ("Barra", cilindro(0.01, alto, (0, 0, 0.025), lados=10), base),
+            ("Pantalla", cilindro(0.2, 0.25, (0, 0, alto - 0.1), radio_arriba=0.12), pantalla),
+            ("Bombilla", cilindro(0.04, 0.07, (0, 0, alto - 0.08)), "Bombilla")]
+
+
+BIBLIOTECA = {  # carpeta/nombre: partes
+    "muebles/mesa_comedor": _mesa(1.8, 0.9, 0.75, "Madera_Roble"),
+    "muebles/mesa_centro": _mesa(1.0, 0.6, 0.42, "Madera_Nogal", 0.06),
+    "muebles/mesa_auxiliar": _mesa(0.45, 0.45, 0.55, "Madera_Clara", 0.035),
+    "muebles/escritorio": _mesa(1.4, 0.7, 0.75, "Madera_Clara"),
+    "muebles/silla_verde": _silla("Tela_Verde"),
+    "muebles/silla_azul": _silla("Tela_Azul", "Cromo"),
+    "muebles/taburete": [("Asiento", cilindro(0.18, 0.05, (0, 0, 0.7)), "Madera_Roble")]
+                        + [(f"Pata_{k}", cilindro(0.015, 0.7, (0.12 * math.cos(k * 2.09), 0.12 * math.sin(k * 2.09), 0), lados=10), "Metal_Negro") for k in range(3)],
+    "muebles/sofa_dos_plazas": _sofa("Tela_Mostaza", 2),
+    "muebles/sofa_tres_plazas": _sofa("Tela_Azul", 3),
+    "muebles/estanteria_baja": _estanteria(3, "Madera_Nogal"),
+    "muebles/estanteria_alta": _estanteria(6, "Madera_Clara"),
+    "vajilla/taza": [("Taza", cilindro(0.04, 0.095, radio_arriba=0.045), "Ceramica_Blanca")],
+    "vajilla/vaso": [("Vaso", cilindro(0.035, 0.12, radio_arriba=0.04), "Vidrio_Ambar")],
+    "vajilla/jarron_azul": [("Cuerpo", cilindro(0.09, 0.22, radio_arriba=0.05), "Ceramica_Azul"),
+                            ("Cuello", cilindro(0.05, 0.08, (0, 0, 0.22), radio_arriba=0.07), "Ceramica_Azul")],
+    "vajilla/maceta": [("Maceta", cilindro(0.12, 0.2, radio_arriba=0.16), "Ceramica_Terracota"),
+                       ("Planta", cilindro(0.16, 0.35, (0, 0, 0.2), radio_arriba=0.02, lados=7), "Hoja")],
+    "vajilla/plato": [("Plato", cilindro(0.13, 0.02, radio_arriba=0.14), "Ceramica_Blanca")],
+    "iluminacion/lampara_pie": _lampara("Tela_Mostaza", 1.6),
+    "iluminacion/lampara_mesa": _lampara("Ceramica_Blanca", 0.5, "Metal_Negro"),
+    "iluminacion/flexo": [("Base", cilindro(0.08, 0.02, (0, 0, 0)), "Cromo"),
+                          ("Brazo", caja(0.02, 0.02, 0.45, (0, 0, 0.02)), "Cromo"),
+                          ("Cabeza", cilindro(0.07, 0.1, (0, 0.05, 0.42), radio_arriba=0.03), "Cromo")],
+    "iluminacion/neon": [("Tubo", caja(0.8, 0.04, 0.04, (0, 0, 0.3)), "Neon_Rosa"),
+                         ("Soporte", caja(0.85, 0.02, 0.2, (0, -0.04, 0.22)), "Metal_Negro")],
+}
+
+
+def escribir_partes(ruta, nombre, partes):
+    g = GLB()
+    raiz = g.nodo({"name": nombre})
+    for sub, geo, mat in partes:
+        mi = g.material(mat, *MATS[mat][:3], MATS[mat][3])
+        g.nodo({"name": f"{nombre}_{sub}", "mesh": g.malla(f"{nombre}_{sub}", geo, mi)}, raiz)
+    g.guardar(ruta)
+
+
 def escribir(ruta, nombres, con_camara, gris=False):
     g = GLB()
     for nombre in nombres:
@@ -248,6 +333,8 @@ def main():
                            "rugosidad_con_nodos": False, "metal": v[2], "emision": v[3] or "#000000",
                            "emision_fuerza": 1.0 if v[3] else 0.0} for k, v in MATS.items()},
     }
+    for clave, partes in BIBLIOTECA.items():
+        escribir_partes(os.path.join(proyecto, "biblioteca", clave + ".glb"), clave.split("/")[-1], partes)
     with open(os.path.join(visor, "escena.json"), "w", encoding="utf-8") as f:
         json.dump(info, f, ensure_ascii=False, indent=1)
     print("Proyecto de prueba en", proyecto)

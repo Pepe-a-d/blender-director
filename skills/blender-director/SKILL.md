@@ -102,14 +102,16 @@ Una página local (Three.js) que lee la carpeta del proyecto. Es para **el usuar
 python3 <skill>/scripts/visor/servidor.py "<proyecto>" --abrir
 ```
 En Windows, `python` o `py` en vez de `python3`.
-Imprime `VISOR_URL http://127.0.0.1:8765/` (o el siguiente puerto libre) y, con `--abrir`, lo abre en el navegador por defecto. Solo escucha en 127.0.0.1 y no necesita instalar nada.
+Imprime `VISOR_URL http://127.0.0.1:8765/` (o el siguiente puerto libre; con `#galeria=<carpeta>` abre directamente la galería) y, con `--abrir`, lo abre en el navegador por defecto. Solo escucha en 127.0.0.1 y no necesita instalar nada.
 - **Necesita WebGL.** El navegador integrado de la app de Claude no lo tiene: dibuja los paneles pero no el 3D. Dile al usuario que lo abra en Chrome, Edge, Safari o Firefox.
 - Si el servidor ya corre (otra sesión), reutiliza la URL en vez de lanzar otro.
 
 **Qué hace el usuario allí:**
-- **Archivos:** lista de los `.glb` por carpeta. Clic en una carpeta → todos sus modelos juntos en rejilla, con etiqueta (botón *Igualar* para verlos al mismo tamaño o a escala real). Clic en un archivo → ese modelo con las luces y la cámara de `escena.json`.
-- **Objetos:** árbol de objetos de Blender. Clic selecciona (y abre su material); doble clic o `H` aísla; el ojo oculta solo en el visor; `Esc` vuelve a todo.
-- **Ver:** girar (arrastrar), zoom (rueda), mover (Mayús o botón derecho), `F` encuadra, `C` mira por la cámara de la escena con el marco del render, malla, rejilla, sombras, ayudantes de luz, fondo, exposición y ambiente (estos últimos solo del visor).
+- **Galería** (pestaña o `V`): cuadrícula de tarjetas con una miniatura de cada `.glb`, su carpeta, tamaño y fecha. Buscador (`/`), orden por nombre, recientes o tamaño, filtro por subcarpeta y grupos por subcarpeta. Clic en una tarjeta → ese modelo en 3D; «Ver juntos en 3D» → los filtrados en rejilla (botón *Igualar* para verlos al mismo tamaño o a escala real). Las miniaturas se hacen en segundo plano, solo las que están a la vista, y se guardan en caché del navegador hasta que el `.glb` cambie.
+- **Archivos:** árbol de carpetas con miniaturas, plegable y con filtro. Clic en una carpeta → la galería de esa carpeta; en un archivo → ese modelo con las luces y la cámara de `escena.json`.
+- **Objetos:** árbol de objetos de Blender con miniatura. Clic selecciona (y abre su material); doble clic o `H` aísla; el ojo oculta solo en el visor; `Esc` vuelve a todo.
+- **Ver:** girar (arrastrar), zoom (rueda), mover (Mayús o botón derecho), `F` encuadra, `C` mira por la cámara de la escena con el marco del render, `P` planta, `M` maqueta (quita techo y muros que tapan en interiores), malla, rejilla, sombras, ayudantes de luz, fondo, exposición y ambiente (estos últimos solo del visor).
+- **Luz horneada:** si exportas `escena_horneada.glb` con materiales `Horneado_*`, el visor la abre primero y la muestra tal cual el render de Cycles.
 - **Ajustar:** materiales (color, rugosidad, metal, emisión), luces (energía en W, color o kelvin, posición) y cámara (focal, posición, a dónde mira, o «Usar vista actual»). Cada cambio se guarda solo en `<proyecto>/ajustes.json`. La luz del visor es aproximada: el render de Blender manda.
 
 **Exportar** (al cerrar cada fase y cuando el usuario quiera ver algo):
@@ -125,7 +127,7 @@ Escribe `visor/escena.glb` (modificadores aplicados), `visor/objetos/<objeto>.gl
 3. Lee el informe: lo que quedó en `omitidos` (color con textura, rugosidad conectada a otros nodos, nombres que ya no existen) díselo al usuario en una línea.
 4. Guarda versión y vuelve a exportar: el visor se recarga con los valores nuevos.
 
-**Probar el visor sin Blender:** `python3 <skill>/scripts/visor/prueba/crear_proyecto_prueba.py <carpeta>` crea un proyecto con mesa, silla, taza, lámpara, luces y cámara.
+**Probar el visor sin Blender:** `python3 <skill>/scripts/visor/prueba/crear_proyecto_prueba.py <carpeta>` crea un proyecto con mesa, silla, taza, lámpara, luces y cámara, y una `biblioteca/` de 20 assets en subcarpetas para probar la galería.
 
 ## Ejecutar
 

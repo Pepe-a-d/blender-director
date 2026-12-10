@@ -6,7 +6,7 @@ Skill para Claude Code que dirige a Claude como artista 3D en Blender, para que 
 - **Plan** con medidas reales y un croquis que apruebas una vez.
 - **Cinco fases** (blockout → modelado → materiales → luz y cámara → render). Cada una es un script `build/NN_fase.py`, así que la escena se puede rehacer desde cero.
 - **Revisión en cada fase:** `inspeccion.py` mide objetos que flotan o se atraviesan, escala sin aplicar, materiales por defecto…; `render_vistas.py` renderiza 4 vistas en una hoja; un subagente crítico da nota y correcciones.
-- **Visor 3D local** en el navegador: ves el proyecto por carpeta, todo junto u objeto por objeto, giras y haces zoom, y ajustas materiales, luces y cámara. Los cambios se guardan en `ajustes.json` y Claude los aplica en Blender.
+- **Visor 3D local** en el navegador: galería de miniaturas con buscador y filtros, el proyecto todo junto u objeto por objeto, giras y haces zoom, y ajustas materiales, luces y cámara. Los cambios se guardan en `ajustes.json` y Claude los aplica en Blender.
 
 Funciona con [Blender MCP](https://github.com/ahujasid/blender-mcp), con el MCP oficial de Blender Lab o con Blender sin interfaz desde la terminal.
 

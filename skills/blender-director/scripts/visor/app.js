@@ -26,6 +26,45 @@ const red = (x, n = 3) => Math.round(x * 10 ** n) / 10 ** n;
 const b2t = (v) => new THREE.Vector3(v[0], v[2], -v[1]);
 const t2b = (v) => [red(v.x), red(-v.z), red(v.y)];
 const rutaURL = (r) => '/proyecto/' + r.split('/').map(encodeURIComponent).join('/');
+const ICONOS = {
+  cubo: 'M12 2.5 3.5 7.2v9.6l8.5 4.7 8.5-4.7V7.2z M3.5 7.2 12 12l8.5-4.8 M12 12v9.5',
+  galeria: 'M4 4h6.5v6.5H4z M13.5 4H20v6.5h-6.5z M4 13.5h6.5V20H4z M13.5 13.5H20V20h-6.5z',
+  encuadrar: 'M4 9V4h5 M15 4h5v5 M20 15v5h-5 M9 20H4v-5 M12 9.5v5 M9.5 12h5',
+  camara: 'M3 8.5h3.5L8.5 5.5h7l2 3H21v11H3z M8.5 13.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
+  planta: 'M4 4h16v16H4z M4 12.5h7.5V20 M12.5 4v5.5H20',
+  maqueta: 'M3 11.5 12 4l9 7.5 M5.5 9.5V20h13V9.5 M10 20v-5.5h4V20',
+  malla: 'M12 3 4 7.5v9L12 21l8-4.5v-9z M4 7.5l16 9 M20 7.5l-16 9 M12 3v18',
+  rejilla: 'M3 3h18v18H3z M3 9h18 M3 15h18 M9 3v18 M15 3v18',
+  sombras: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 3v18 M12 7.5h7 M12 12h9 M12 16.5h7',
+  luces: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.8 10.6c.6.6.8 1.3.8 2.4h6c0-1.1.2-1.8.8-2.4A6 6 0 0 0 12 3z',
+  fondo: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 3v18 M12 3a9 9 0 0 1 0 18',
+  igualar: 'M3 20h18 M4.5 17V10h6v7 M13.5 17v-7h6v7',
+  sol: 'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4',
+  recargar: 'M20 12a8 8 0 1 1-2.4-5.7 M20 4v5h-5',
+  carpeta: 'M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z',
+  chevron: 'M9 5.5 15.5 12 9 18.5',
+  ojo: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  'ojo-no': 'M3 3l18 18 M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a16 16 0 0 1-3 3.7 M6.6 6.8C3.8 8.6 2 12 2 12s3.6 6.5 10 6.5a9.5 9.5 0 0 0 4.7-1.2',
+  buscar: 'M10.5 17.5a7 7 0 1 0 0-14a7 7 0 1 0 0 14z M20.5 20.5l-5-5',
+  capas: 'M12 3 2.5 8 12 13l9.5-5z M2.5 12.5 12 17.5l9.5-5 M2.5 16.5 12 21.5l9.5-5',
+  esfera: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3.5 10.5c3 2 14 2 17 0 M8 6.5a4 4 0 0 1 3-1.5',
+};
+function svg(nombre) {
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  t.setAttribute('viewBox', '0 0 24 24'); t.setAttribute('class', 'i'); t.setAttribute('aria-hidden', 'true');
+  t.innerHTML = `<path d="${ICONOS[nombre] || ''}"/>`;
+  return t;
+}
+const sinExt = (n) => n.replace(/\.(glb|gltf)$/i, '');
+const tamTexto = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' kB');
+function haceCuanto(seg) {
+  const d = Date.now() / 1000 - seg;
+  if (d < 60) return 'ahora';
+  if (d < 3600) return `hace ${Math.round(d / 60)} min`;
+  if (d < 86400) return `hace ${Math.round(d / 3600)} h`;
+  if (d < 86400 * 30) return `hace ${Math.round(d / 86400)} d`;
+  return new Date(seg * 1000).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
+}
 const hora = () => new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 function kelvinHex(k) {
@@ -45,7 +84,7 @@ function aviso(texto, mal = false, ms = 3500) {
 }
 
 // ───────────────────────── estado ─────────────────────────
-const OPC_DEF = { maqueta: true, malla: false, rejilla: true, sombras: true, ayudantes: true, igualar: true, fondo: 0, exposicion: 1, ambiente: 0.5 };
+const OPC_DEF = { maqueta: true, malla: false, rejilla: true, sombras: true, ayudantes: true, igualar: true, fondo: 0, exposicion: 1, ambiente: 0.5, orden: 'nombre', plegadas: [] };
 const S = {
   estado: null, firmaArchivos: '',
   ajustes: {}, ajustesConocido: null, pendiente: false, guardando: 0, ultimoGuardado: 0, guardarT: null,
@@ -54,6 +93,7 @@ const S = {
   luces: [], centro: new THREE.Vector3(), radio: 1,
   seleccion: null, aislado: null, ocultos: new Set(), matActual: null, luzActiva: null,
   vistaCamara: false, etiquetas: [], cargando: false,
+  galeria: { abierta: false, carpeta: '', sub: null, q: '' }, filtroArchivos: '',
   opc: { ...OPC_DEF, ...JSON.parse(localStorage.getItem('director-visor') || '{}') },
 };
 const guardarOpc = () => localStorage.setItem('director-visor', JSON.stringify(S.opc));
@@ -104,6 +144,7 @@ new ResizeObserver(tamano).observe(lienzo.parentElement);
 
 function bucle() {
   requestAnimationFrame(bucle);
+  if (S.galeria.abierta) return; // la galería tapa el lienzo: no gastar GPU
   controles.update();
   if (cajaSel) cajaSel.update();
   aplicarCorte();
@@ -264,6 +305,7 @@ function ponerRejilla(radio) {
 async function abrirArchivo(ruta, { conservar = false } = {}) {
   const item = S.estado?.modelos.find((m) => m.ruta === ruta);
   if (!item) return aviso('No existe: ' + ruta, true);
+  if (!conservar && S.galeria.abierta) cerrarGaleria({ abrir: false });
   const vistaPrevia = conservar ? guardarVista() : null;
   S.cargando = true;
   let gltf;
@@ -271,7 +313,7 @@ async function abrirArchivo(ruta, { conservar = false } = {}) {
   catch (e) { S.cargando = false; return aviso('No se pudo abrir ' + ruta + ': ' + e.message, true, 6000); }
   limpiar();
   S.vista = { modo: 'archivo', ruta };
-  location.hash = 'archivo=' + encodeURIComponent(ruta);
+  ponerHash();
   S.cargados.set(ruta, item.cambio);
   S.raiz = prepararModelo(gltf);
   escena.add(S.raiz);
@@ -307,15 +349,16 @@ async function abrirArchivo(ruta, { conservar = false } = {}) {
   S.cargando = false;
 }
 
-async function abrirCarpeta(carpeta, { conservar = false } = {}) {
-  const items = (S.estado?.modelos || []).filter((m) => m.carpeta === carpeta).slice(0, 60);
-  if (!items.length) return aviso('No hay modelos en ' + (carpeta || 'la raíz'), true);
+async function abrirCarpeta(carpeta, { conservar = false, sub = null, q = '' } = {}) {
+  const items = filtrarModelos(carpeta, sub, q).slice(0, 60);
+  if (!items.length) return aviso('No hay modelos en ' + (carpeta || 'el proyecto'), true);
+  if (!conservar && S.galeria.abierta) cerrarGaleria({ abrir: false });
   const vistaPrevia = conservar ? guardarVista() : null;
   S.cargando = true;
   const resultados = await Promise.allSettled(items.map((m) => cargador.loadAsync(rutaURL(m.ruta) + '?v=' + m.cambio)));
   limpiar();
-  S.vista = { modo: 'carpeta', ruta: carpeta };
-  location.hash = 'carpeta=' + encodeURIComponent(carpeta);
+  S.vista = { modo: 'carpeta', ruta: carpeta, sub, q };
+  ponerHash();
   S.raiz = new THREE.Group();
   escena.add(S.raiz);
 
@@ -347,7 +390,7 @@ async function abrirCarpeta(carpeta, { conservar = false } = {}) {
     const x = (i % cols) - (cols - 1) / 2, z = Math.floor(i / cols) - (Math.ceil(piezas.length / cols) - 1) / 2;
     p.envoltorio.position.set(x * celda, 0, z * celda);
     S.raiz.add(p.envoltorio);
-    const el = h('div', { class: 'etiqueta' }, p.item.nombre.replace(/\.glb$/i, ''));
+    const el = h('div', { class: 'etiqueta' }, sinExt(p.item.nombre));
     $('#etiquetas').append(el);
     S.etiquetas.push({ el, ancla: new THREE.Vector3(x * celda, p.tam.y * 1.05, z * celda) });
   });
@@ -368,7 +411,7 @@ async function abrirCarpeta(carpeta, { conservar = false } = {}) {
 
 function recargarVista() {
   if (S.vista.modo === 'archivo') return abrirArchivo(S.vista.ruta, { conservar: true });
-  if (S.vista.modo === 'carpeta') return abrirCarpeta(S.vista.ruta, { conservar: true });
+  if (S.vista.modo === 'carpeta') return abrirCarpeta(S.vista.ruta, { conservar: true, sub: S.vista.sub, q: S.vista.q });
 }
 
 function guardarVista() {
@@ -509,7 +552,7 @@ function listarObjetos() {
   const visitar = (o, prof) => {
     let siguiente = prof;
     if (S.vista.modo === 'carpeta' && o.userData.rutaArchivo) {
-      S.objetos.push({ obj: o, nombre: o.userData.rutaArchivo.split('/').pop().replace(/\.glb$/i, ''), prof, archivo: o.userData.rutaArchivo });
+      S.objetos.push({ obj: o, nombre: sinExt(o.userData.rutaArchivo.split('/').pop()), prof, archivo: o.userData.rutaArchivo });
       o.userData.esObjeto = true;
       return; // en carpeta, una fila por archivo
     }
@@ -767,21 +810,40 @@ function campoVector(etiqueta, valor, cambiado, alCambiar) {
 
 function pintarPaneles() { pintarMaterial(); pintarLuces(); pintarCamara(); }
 
+function muestraCSS(m) {
+  const hex = m?.color ? '#' + m.color.getHexString() : '#9aa0a8';
+  const rug = m?.roughness ?? 0.5, met = m?.metalness ?? 0;
+  const brillo = (0.12 + 0.6 * (1 - rug)).toFixed(2);
+  const em = m?.emissive && m.emissiveIntensity > 0 && m.emissive.getHex() ? '#' + m.emissive.getHexString() : null;
+  return `background:radial-gradient(circle at 32% 28%, rgba(255,255,255,${brillo}), transparent ${met > 0.5 ? 38 : 48}%), `
+    + `radial-gradient(circle at 70% 80%, rgba(0,0,0,${met > 0.5 ? 0.55 : 0.35}), transparent 70%), ${hex};`
+    + (em ? `box-shadow:0 0 10px ${em};` : '');
+}
+function refrescarMuestras() {
+  for (const el of document.querySelectorAll('.muestra[data-mat]')) el.style.cssText = muestraCSS(S.materiales.get(el.dataset.mat)?.[0]);
+}
 function pintarMaterial() {
   const p = $('#panel-material'); p.replaceChildren();
-  const nombres = [...S.materiales.keys()].sort((a, b) => a.localeCompare(b));
   const deSel = new Set(materialesDe(S.seleccion));
-  p.append(h('h2', {}, 'Material', h('span', { class: 'acciones' },
-    S.seleccion ? h('small', { style: 'color:var(--tenue);text-transform:none;letter-spacing:0' }, S.seleccion.userData.nombreBlender || '') : '')));
+  const nombres = [...S.materiales.keys()].sort((a, b) => (deSel.has(b) - deSel.has(a)) || a.localeCompare(b));
+  p.append(h('h2', {}, svg('esfera'), 'Material', h('span', { class: 'acciones' },
+    S.seleccion ? h('small', {}, S.seleccion.userData.nombreBlender || '') : h('small', {}, nombres.length || ''))));
   if (!nombres.length) return p.append(h('div', { class: 'nota' }, 'Sin materiales.'));
   if (!S.matActual || !S.materiales.has(S.matActual)) S.matActual = [...deSel][0] || nombres[0];
-  const sel = h('select', { class: 'ancho', onchange: () => { S.matActual = sel.value; pintarMaterial(); } },
-    nombres.map((n) => h('option', { value: n, selected: n === S.matActual }, (deSel.has(n) ? '● ' : '') + n)));
-  p.append(sel);
-  const m = S.materiales.get(S.matActual)[0];
+  p.append(h('div', { class: 'chips-mat' }, nombres.map((n) => h('button', {
+    class: 'chip' + (n === S.matActual ? ' on' : ''), title: n + (deSel.has(n) ? ' · del objeto seleccionado' : ''),
+    onclick: () => { S.matActual = n; pintarMaterial(); } },
+  h('span', { class: 'muestra', 'data-mat': n, style: muestraCSS(S.materiales.get(n)[0]) }), n))));
+  const mats = S.materiales.get(S.matActual);
+  const m = mats[0];
   const a = S.ajustes.materiales?.[S.matActual] || {};
   const infoM = S.info?.materiales?.[S.matActual];
-  const set = (k, v, aplicar) => { cambiar(['materiales', S.matActual, k], v); for (const x of S.materiales.get(S.matActual)) aplicar(x, v); };
+  const usos = new Set();
+  S.raiz?.traverse((o) => { if (o.isMesh && [].concat(o.material).some((x) => mats.includes(x))) usos.add(o); });
+  p.append(h('div', { class: 'mat-cab' }, h('span', { class: 'muestra grande', 'data-mat': S.matActual, style: muestraCSS(m) }),
+    h('div', {}, h('b', { class: Object.keys(a).length ? 'cambiado' : '' }, S.matActual),
+      h('small', {}, `${usos.size} malla${usos.size === 1 ? '' : 's'}${m.map ? ' · con textura' : ''}`))));
+  const set = (k, v, aplicar) => { cambiar(['materiales', S.matActual, k], v); for (const x of mats) aplicar(x, v); refrescarMuestras(); };
   if (m.color) p.append(campoColor('Color', '#' + m.color.getHexString(), 'color' in a, (v) => set('color', v, (x, c) => x.color.set(c))));
   if (m.map || infoM?.color_con_textura) p.append(h('div', { class: 'nota alerta' }, 'Tiene textura de color: en el visor el color la tiñe; en Blender no se cambiará.'));
   if ('roughness' in m) p.append(campo('Rugosidad', { min: 0, max: 1, paso: 0.01, valor: m.roughness, cambiado: 'rugosidad' in a }, (v) => set('rugosidad', v, (x, y) => (x.roughness = y))));
@@ -797,7 +859,7 @@ function pintarMaterial() {
 
 function pintarLuces() {
   const p = $('#panel-luces'); p.replaceChildren();
-  p.append(h('h2', {}, 'Luces'));
+  p.append(h('h2', {}, svg('luces'), 'Luces', h('span', { class: 'acciones' }, h('small', {}, S.luces.filter((l) => !l.porDefecto).length || ''))));
   const editables = S.luces.filter((l) => !l.porDefecto);
   if (!editables.length) {
     return p.append(h('div', { class: 'nota' }, S.vista.modo === 'carpeta'
@@ -809,11 +871,13 @@ function pintarLuces() {
     const a = S.ajustes.luces?.[l.nombre] || {};
     const abierta = S.luzActiva === l.nombre;
     const tarjeta = h('div', { class: 'tarjeta' + (abierta ? ' activa' : '') });
+    const c = d.color || '#ffffff';
     tarjeta.append(h('div', { class: 'cab', onclick: () => { S.luzActiva = abierta ? null : l.nombre; pintarLuces(); } },
-      h('span', { class: Object.keys(a).length ? 'cambiado' : '' }, l.nombre),
+      h('span', { class: 'punto-luz', style: `background:${c};box-shadow:0 0 ${4 + Math.min(14, Math.sqrt(d.energia || 0))}px ${c}` }),
+      h('span', { class: 'nombre' + (Object.keys(a).length ? ' cambiado' : '') }, l.nombre),
       h('small', {}, `${d.tipo} · ${red(d.energia, 1)} ${d.tipo === 'SUN' ? '' : 'W'}`)));
     if (abierta) {
-      const set = (k, v) => { cambiar(['luces', l.nombre, k], v); actualizarLuz(l); };
+      const set = (k, v) => { cambiar(['luces', l.nombre, k], v); actualizarLuz(l); if (k === 'color' || k === 'energia') { const pt = tarjeta.querySelector('.punto-luz'), cc = datosLuz(l.base).color || '#fff'; pt.style.background = cc; pt.style.boxShadow = `0 0 10px ${cc}`; } };
       const maxE = d.tipo === 'SUN' ? Math.max(20, (l.base.energia || 1) * 4) : Math.max(1000, (l.base.energia || 100) * 4);
       tarjeta.append(campo('Energía', { min: 0, max: maxE, paso: d.tipo === 'SUN' ? 0.1 : 1, valor: d.energia, cambiado: 'energia' in a }, (v) => set('energia', v)));
       const col = campoColor('Color', d.color || '#ffffff', 'color' in a, (v) => {
@@ -839,7 +903,7 @@ function pintarLuces() {
 
 function pintarCamara() {
   const p = $('#panel-camara'); p.replaceChildren();
-  p.append(h('h2', {}, 'Cámara'));
+  p.append(h('h2', {}, svg('camara'), 'Cámara'));
   const ci = infoCamara();
   if (!ci) return p.append(h('div', { class: 'nota' }, 'Sin cámara de escena.'));
   const a = S.ajustes.camara || {};
@@ -859,48 +923,97 @@ function pintarCamara() {
 function pintarArchivos() {
   const ul = $('#archivos'); ul.replaceChildren();
   const modelos = S.estado?.modelos || [];
-  if (!modelos.length) { ul.append(h('li', { class: 'meta' }, 'Sin .glb todavía')); return; }
-  const porCarpeta = new Map();
-  for (const m of modelos) { if (!porCarpeta.has(m.carpeta)) porCarpeta.set(m.carpeta, []); porCarpeta.get(m.carpeta).push(m); }
-  for (const [carpeta, items] of porCarpeta) {
-    const activa = S.vista.modo === 'carpeta' && S.vista.ruta === carpeta;
-    ul.append(h('li', { class: 'carpeta' + (activa ? ' activo' : ''), title: 'Ver toda la carpeta junta', onclick: () => abrirCarpeta(carpeta) },
-      h('span', { class: 'ojo' }, '▸'), h('span', { class: 'nombre' }, (carpeta || '(raíz)') + '/'), h('span', { class: 'meta' }, items.length)));
-    for (const m of items) {
-      const activo = S.vista.modo === 'archivo' && S.vista.ruta === m.ruta;
-      ul.append(h('li', { class: activo ? 'activo' : '', title: m.ruta, onclick: () => abrirArchivo(m.ruta) },
-        h('span', { class: 'ojo' }, '◆'), h('span', { class: 'nombre' }, m.nombre.replace(/\.glb$/i, '')),
-        h('span', { class: 'meta' }, m.tam > 1e6 ? (m.tam / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(m.tam / 1e3)) + ' kB')));
+  $('#cuenta-archivos').textContent = modelos.length || '';
+  $('#tab-cuenta').textContent = modelos.length || '';
+  if (!modelos.length) { ul.append(h('li', { class: 'vacio' }, 'Sin .glb todavía')); return; }
+  const q = S.filtroArchivos.trim().toLowerCase();
+  const vis = q ? modelos.filter((m) => m.ruta.toLowerCase().includes(q)) : modelos;
+  if (!vis.length) { ul.append(h('li', { class: 'vacio' }, `Nada coincide con «${S.filtroArchivos}»`)); return; }
+  const raiz = { nombre: '', ruta: '', hijos: new Map(), archivos: [] };
+  for (const m of vis) {
+    let n = raiz;
+    if (m.carpeta) for (const parte of m.carpeta.split('/')) {
+      const r = n.ruta ? n.ruta + '/' + parte : parte;
+      if (!n.hijos.has(parte)) n.hijos.set(parte, { nombre: parte, ruta: r, hijos: new Map(), archivos: [] });
+      n = n.hijos.get(parte);
     }
+    n.archivos.push(m);
   }
+  const total = (n) => n.archivos.length + [...n.hijos.values()].reduce((t, x) => t + total(x), 0);
+  const plegadas = new Set(S.opc.plegadas || []);
+  const carpetaActiva = S.galeria.abierta ? S.galeria.carpeta : S.vista.modo === 'carpeta' ? S.vista.ruta : null;
+  ul.append(h('li', { class: 'carpeta' + (carpetaActiva === '' ? ' activo' : ''), title: 'Todo el proyecto en la galería', onclick: () => abrirGaleria('') },
+    h('span', { class: 'plegar' }), svg('galeria'), h('span', { class: 'nombre' }, 'Todo el proyecto'), h('span', { class: 'meta' }, vis.length)));
+  const pintar = (n, prof) => {
+    if (n !== raiz) {
+      const abierta = !!q || !plegadas.has(n.ruta);
+      ul.append(h('li', { class: 'carpeta' + (abierta ? ' abierta' : '') + (carpetaActiva === n.ruta ? ' activo' : ''),
+        style: `padding-left:${6 + prof * 14}px`, title: n.ruta + '/ · abrir en la galería', onclick: () => abrirGaleria(n.ruta) },
+      h('span', { class: 'plegar', title: abierta ? 'Plegar' : 'Desplegar', onclick: (e) => { e.stopPropagation(); plegar(n.ruta); } }, svg('chevron')),
+      svg('carpeta'), h('span', { class: 'nombre' }, n.nombre), h('span', { class: 'meta' }, total(n))));
+      if (!abierta) return;
+    }
+    const sig = n === raiz ? 0 : prof + 1;
+    for (const x of [...n.hijos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre))) pintar(x, sig);
+    for (const m of [...n.archivos].sort((a, b) => a.nombre.localeCompare(b.nombre))) {
+      const activo = !S.galeria.abierta && S.vista.modo === 'archivo' && S.vista.ruta === m.ruta;
+      ul.append(h('li', { class: activo ? 'activo' : '', title: m.ruta, style: `padding-left:${22 + sig * 14}px`, onclick: () => abrirArchivo(m.ruta) },
+        miniEl(claveArchivo(m), () => fotoArchivo(m), 'peque'),
+        h('span', { class: 'nombre' }, sinExt(m.nombre)), h('span', { class: 'meta' }, tamTexto(m.tam))));
+    }
+  };
+  pintar(raiz, 0);
+}
+
+function plegar(ruta) {
+  const s = new Set(S.opc.plegadas || []);
+  s.has(ruta) ? s.delete(ruta) : s.add(ruta);
+  S.opc.plegadas = [...s]; guardarOpc(); pintarArchivos();
 }
 
 function pintarObjetos() {
   const ul = $('#objetos'); ul.replaceChildren();
-  if (!S.objetos.length) { ul.append(h('li', { class: 'meta' }, '—')); return; }
+  if (!S.objetos.length) { ul.append(h('li', { class: 'vacio' }, S.galeria.abierta && !S.vista.modo ? 'Abre un archivo para ver sus objetos.' : '—')); return; }
+  const cambio = S.cargados.get(S.vista.ruta);
   for (const o of S.objetos) {
     const oculto = S.ocultos.has(o.nombre);
     const fuera = S.aislado && !esDe(o.obj, S.aislado) && !esDe(S.aislado, o.obj);
-    const li = h('li', { class: (S.seleccion === o.obj ? 'activo' : '') + (fuera ? ' atenuado' : ''), title: o.archivo ? 'Doble clic: abrir el archivo' : o.nombre,
+    const item = o.archivo && S.estado?.modelos.find((m) => m.ruta === o.archivo);
+    const mini = item ? miniEl(claveArchivo(item), () => fotoArchivo(item), 'peque')
+      : miniEl(`${S.estado?.proyecto}|o|${S.vista.ruta}|${cambio}|${o.nombre}`, () => fotoObjeto(o.obj), 'peque');
+    ul.append(h('li', { class: (S.seleccion === o.obj ? 'activo' : '') + (fuera ? ' atenuado' : ''), title: o.archivo ? 'Doble clic: abrir el archivo' : o.nombre,
       style: `padding-left:${6 + o.prof * 14}px`,
       onclick: () => seleccionar(o.obj),
       ondblclick: () => (o.archivo ? abrirArchivo(o.archivo) : aislar(o.obj)) },
-      h('span', { class: 'ojo' + (oculto ? ' oculto' : ''), title: 'Mostrar/ocultar (solo en el visor)', onclick: (e) => {
-        e.stopPropagation(); oculto ? S.ocultos.delete(o.nombre) : S.ocultos.add(o.nombre); visibilidad(); pintarObjetos();
-      } }, '◉'),
-      h('span', { class: 'nombre' }, o.nombre));
-    ul.append(li);
+    mini, h('span', { class: 'nombre' }, o.nombre),
+    h('span', { class: 'ojo' + (oculto ? ' oculto' : ''), title: 'Mostrar/ocultar (solo en el visor)', onclick: (e) => {
+      e.stopPropagation(); oculto ? S.ocultos.delete(o.nombre) : S.ocultos.add(o.nombre); visibilidad(); pintarObjetos();
+    } }, svg(oculto ? 'ojo-no' : 'ojo'))));
   }
 }
 
 function barraEstado() {
-  let tris = 0, mallas = 0;
-  S.raiz?.traverse((o) => { if (o.isMesh && o.visible) { mallas++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
-  $('#b-archivo').innerHTML = '';
-  $('#b-archivo').append(h('b', {}, S.vista.modo === 'carpeta' ? (S.vista.ruta || '(raíz)') + '/' : S.vista.ruta || '—'));
-  $('#b-stats').textContent = `${S.objetos.length} objetos · ${mallas} mallas · ${Math.round(tris).toLocaleString('es-ES')} triángulos`;
-  $('#b-luces').textContent = S.info ? `Luces y cámara: ${S.rutaInfo}` : 'Luz del visor';
-  $('#modo').textContent = S.vista.modo === 'carpeta' ? 'Carpeta: todo junto' : S.aislado ? `Aislado: ${S.aislado.userData.nombreBlender}` : 'Escena';
+  pintarPestanas();
+  if (S.galeria.abierta) {
+    const n = filtrarModelos(S.galeria.carpeta, S.galeria.sub, S.galeria.q).length;
+    $('#b-archivo').replaceChildren(h('b', {}, 'Galería · ' + (S.galeria.carpeta ? S.galeria.carpeta + '/' : 'todo el proyecto')));
+    $('#b-stats').textContent = `${n} archivo${n === 1 ? '' : 's'}${S.galeria.q ? ` con «${S.galeria.q}»` : ''}`;
+    $('#b-luces').textContent = '';
+  } else {
+    let tris = 0, mallas = 0;
+    S.raiz?.traverse((o) => { if (o.isMesh && o.visible) { mallas++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+    $('#b-archivo').replaceChildren(h('b', {}, S.vista.modo === 'carpeta' ? (S.vista.ruta || '(proyecto)') + '/' : S.vista.ruta || '—'));
+    $('#b-stats').textContent = `${S.objetos.length} objetos · ${mallas} mallas · ${Math.round(tris).toLocaleString('es-ES')} triángulos`;
+    $('#b-luces').textContent = S.info ? `Luces y cámara: ${S.rutaInfo}` : 'Luz del visor';
+  }
+  const migas = $('#migas-ruta');
+  if (S.vista.modo === 'archivo') {
+    const i = S.vista.ruta.lastIndexOf('/');
+    migas.replaceChildren(i > 0 ? S.vista.ruta.slice(0, i + 1) : '', h('b', {}, sinExt(S.vista.ruta.slice(i + 1))));
+  } else if (S.vista.modo === 'carpeta') {
+    migas.replaceChildren(h('b', {}, (S.vista.ruta || 'proyecto') + '/'), S.vista.sub != null ? ` ${S.vista.sub || '(aquí)'}` : '', S.vista.q ? ` «${S.vista.q}»` : '');
+  } else migas.replaceChildren();
+  $('#modo').textContent = S.vista.modo === 'carpeta' ? 'Todo junto en 3D' : S.aislado ? `Aislado: ${S.aislado.userData.nombreBlender}` : S.vistaCamara ? 'Cámara de la escena' : 'Escena';
   if (!$('#guardado').textContent) ponerGuardado(cuentaAjustes() ? `ajustes.json: ${cuentaAjustes()} cambios pendientes de aplicar` : 'Sin ajustes');
 }
 
@@ -964,8 +1077,19 @@ $('#btn-descartar').onclick = async () => {
 };
 
 addEventListener('keydown', (e) => {
-  if (e.target.matches?.('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (e.target.matches?.('input, select, textarea')) {
+    if (k === 'escape' && e.target.id === 'g-buscar') { e.target.value ? (e.target.value = '', buscarGaleria('')) : e.target.blur(); e.preventDefault(); }
+    return;
+  }
+  if (k === 'v') { S.galeria.abierta ? cerrarGaleria() : abrirGaleria(carpetaParaGaleria()); e.preventDefault(); return; }
+  if (S.galeria.abierta) {
+    if (k === '/') { $('#g-buscar').focus(); e.preventDefault(); }
+    else if (k === 'r') { sondear(true); e.preventDefault(); }
+    else if (k === 'escape' && S.vista.modo) { cerrarGaleria(); e.preventDefault(); }
+    return;
+  }
   if (k === 'f') encuadrar(S.seleccion || S.aislado || S.raiz);
   else if (k === 'c') S.vistaCamara ? salirVistaCamara() : ponerVistaCamara(true);
   else if (k === 'h') S.aislado ? aislar(null) : S.seleccion && aislar(S.seleccion);
@@ -991,7 +1115,7 @@ async function sondear(forzar = false) {
   const primera = !S.estado;
   S.estado = est;
   const firma = est.modelos.map((m) => m.ruta + m.cambio).join('|') + est.escenas.map((m) => m.ruta + m.cambio).join('|');
-  if (firma !== S.firmaArchivos) { S.firmaArchivos = firma; pintarArchivos(); }
+  if (firma !== S.firmaArchivos) { S.firmaArchivos = firma; pintarArchivos(); pintarGaleria(); }
   if (primera) {
     $('#proyecto').textContent = est.nombre;
     $('#ruta-proyecto').textContent = est.proyecto;
@@ -1012,7 +1136,7 @@ async function sondear(forzar = false) {
   const todos = new Map([...est.modelos, ...est.escenas].map((m) => [m.ruta, m.cambio]));
   for (const [ruta, cambio] of S.cargados) if (todos.get(ruta) !== cambio) { recargar = true; break; }
   if (S.vista.modo === 'carpeta') {
-    const ahora = est.modelos.filter((m) => m.carpeta === S.vista.ruta).length;
+    const ahora = Math.min(60, filtrarModelos(S.vista.ruta, S.vista.sub, S.vista.q).length);
     const antes = [...S.cargados.keys()].length;
     if (ahora !== antes) recargar = true;
   }
@@ -1028,24 +1152,37 @@ function vacio(mostrar) {
     <p>Exporta desde Blender con <code>exportar_glb.py</code>: aparecerán aquí solos.</p></div>`;
 }
 
+async function abrirPreferido() {
+  const modelos = S.estado?.modelos || [];
+  if (!modelos.length) return;
+  const preferido = modelos.find((m) => m.nombre === 'escena_horneada.glb' && /(^|\/)visor$/.test(m.carpeta))
+    || modelos.find((m) => m.nombre === 'escena.glb' && /(^|\/)visor$/.test(m.carpeta))
+    || modelos.find((m) => m.nombre === 'escena.glb') || modelos[0];
+  await abrirArchivo(preferido.ruta);
+}
+
+async function seguirHash() { // abre lo que diga el # (al cargar, con atrás/adelante o un enlace)
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const modelos = S.estado?.modelos || [];
+  vacio(!modelos.length);
+  const sub = hash.has('sub') ? hash.get('sub') : null, q = hash.get('q') || '';
+  if (hash.get('galeria') !== null) abrirGaleria(hash.get('galeria'), { sub, q });
+  else if (hash.get('carpeta') !== null && filtrarModelos(hash.get('carpeta'), sub, q).length) await abrirCarpeta(hash.get('carpeta'), { sub, q });
+  else if (hash.get('archivo') && modelos.some((m) => m.ruta === hash.get('archivo'))) await abrirArchivo(hash.get('archivo'));
+  else await abrirPreferido();
+}
+
 async function inicio() {
+  for (const el of document.querySelectorAll('[data-i]')) el.prepend(svg(el.dataset.i));
+  $('#g-orden').value = S.opc.orden;
   if (!renderer) aviso('Este navegador no tiene WebGL: no puede dibujar el 3D, pero los paneles funcionan. Ábrelo en Safari o Chrome.', true, 600000);
   aplicarOpciones();
   tamano();
   bucle();
   await sondear();
   await cargarAjustes();
-  const hash = new URLSearchParams(location.hash.slice(1));
-  const modelos = S.estado?.modelos || [];
-  vacio(!modelos.length);
-  if (hash.get('carpeta') !== null && modelos.some((m) => m.carpeta === hash.get('carpeta'))) await abrirCarpeta(hash.get('carpeta'));
-  else if (hash.get('archivo') && modelos.some((m) => m.ruta === hash.get('archivo'))) await abrirArchivo(hash.get('archivo'));
-  else if (modelos.length) {
-    const preferido = modelos.find((m) => m.nombre === 'escena_horneada.glb' && /(^|\/)visor$/.test(m.carpeta))
-      || modelos.find((m) => m.nombre === 'escena.glb' && /(^|\/)visor$/.test(m.carpeta))
-      || modelos.find((m) => m.nombre === 'escena.glb') || modelos[0];
-    await abrirArchivo(preferido.ruta);
-  }
+  await seguirHash();
+  addEventListener('hashchange', seguirHash);
   setInterval(async () => {
     const habia = (S.estado?.modelos || []).length;
     await sondear();
@@ -1055,5 +1192,273 @@ async function inicio() {
   }, 1500);
 }
 
-window.__visor = { S, escena, camara, controles }; // para depurar
+// ───────────────────────── miniaturas ─────────────────────────
+// Se dibujan de una en una y solo las que están a la vista
+// (IntersectionObserver). Se guardan en IndexedDB con la fecha del .glb en la clave: no se
+// rehacen mientras el archivo no cambie, ni al recargar la página.
+const MINI_W = 320, MINI_H = 240;
+const Mini = { r: null, escena: null, cam: null, urls: new Map(), esperando: new Map(), cola: [], trabajando: false, db: null, obs: null };
+const cargadorMini = new GLTFLoader();
+const claveArchivo = (m) => `${S.estado?.proyecto}|f|${m.ruta}|${m.cambio}`;
+
+// Se usa el renderer principal (un solo contexto WebGL: sin recompilar shaders ni duplicar memoria
+// de GPU): se dibuja en una esquina del lienzo, se copia a un canvas 2D y se redibuja la escena
+// en la misma tarea, antes de que el navegador presente el fotograma.
+function rendererMini() {
+  if (Mini.r !== null) return Mini.r;
+  if (!renderer) return (Mini.r = false);
+  const esc = new THREE.Scene();
+  const fondo = document.createElement('canvas'); fondo.width = 256; fondo.height = 192;
+  const g = fondo.getContext('2d'), grad = g.createRadialGradient(128, 70, 10, 128, 96, 170);
+  grad.addColorStop(0, '#363c47'); grad.addColorStop(1, '#14171c');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 192);
+  esc.background = new THREE.CanvasTexture(fondo); esc.background.colorSpace = THREE.SRGBColorSpace;
+  esc.environment = escena.environment;
+  const sol = new THREE.DirectionalLight(0xffffff, 1.8); sol.position.set(3, 6, 4); esc.add(sol);
+  esc.add(new THREE.HemisphereLight(0xffffff, 0x2a2a2a, 0.6));
+  const salida = document.createElement('canvas'); salida.width = MINI_W; salida.height = MINI_H;
+  Object.assign(Mini, { r: renderer, escena: esc, salida, cam: new THREE.PerspectiveCamera(28, MINI_W / MINI_H, 0.001, 1000) });
+  return Mini.r;
+}
+
+function fotoMini(obj) {
+  const r = rendererMini();
+  if (!r) return Promise.reject(new Error('sin WebGL'));
+  Mini.escena.add(obj); obj.updateMatrixWorld(true);
+  const caja = new THREE.Box3().setFromObject(obj);
+  if (caja.isEmpty()) { Mini.escena.remove(obj); return Promise.reject(new Error('vacío')); }
+  const esf = caja.getBoundingSphere(new THREE.Sphere());
+  const fov = THREE.MathUtils.degToRad(Mini.cam.fov);
+  const fovMin = Math.min(fov, 2 * Math.atan(Math.tan(fov / 2) * Mini.cam.aspect));
+  const dist = Math.max(esf.radius, 1e-4) / Math.sin(fovMin / 2) * 0.98;
+  Mini.cam.position.copy(esf.center).addScaledVector(new THREE.Vector3(1, 0.72, 1.3).normalize(), dist);
+  Mini.cam.near = dist / 100; Mini.cam.far = dist * 10;
+  Mini.cam.lookAt(esf.center); Mini.cam.updateProjectionMatrix();
+  // zona del lienzo donde cabe la miniatura (en píxeles CSS; el lienzo puede ser pequeño)
+  const lc = r.getSize(new THREE.Vector2()), pr = r.getPixelRatio();
+  const f = Math.min(1, lc.x / MINI_W, lc.y / MINI_H);
+  const w = Math.max(1, Math.floor(MINI_W * f)), alto = Math.max(1, Math.floor(MINI_H * f));
+  const expo = r.toneMappingExposure, sombras = r.shadowMap.enabled;
+  r.toneMappingExposure = 1.15; r.shadowMap.enabled = false;
+  r.setScissorTest(true); r.setScissor(0, 0, w, alto); r.setViewport(0, 0, w, alto);
+  r.render(Mini.escena, Mini.cam);
+  const cv = r.domElement;
+  Mini.salida.getContext('2d').drawImage(cv, 0, cv.height - alto * pr, w * pr, alto * pr, 0, 0, MINI_W, MINI_H);
+  r.setScissorTest(false); r.setViewport(0, 0, lc.x, lc.y);
+  r.toneMappingExposure = expo; r.shadowMap.enabled = sombras;
+  Mini.escena.remove(obj);
+  if (!S.galeria.abierta) r.render(escena, camara); // borra la esquina antes de que se vea
+  return new Promise((ok, mal) => Mini.salida.toBlob((b) => (b ? ok(b) : mal(new Error('toBlob'))), 'image/webp', 0.88));
+}
+
+async function fotoArchivo(m) {
+  const gltf = await cargadorMini.loadAsync(rutaURL(m.ruta) + '?v=' + m.cambio);
+  const raiz = gltf.scene;
+  raiz.traverse((o) => {
+    if (o.isLight || o.isCamera) o.visible = false;
+    if (o.isMesh) {
+      const conv = (x) => (x && /^Horneado_/.test(x.name || '') && x.emissiveMap ? new THREE.MeshBasicMaterial({ map: x.emissiveMap, toneMapped: false }) : x);
+      o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+    }
+  });
+  try { return await fotoMini(raiz); } finally { liberar(raiz); }
+}
+
+function fotoObjeto(obj) { // comparte geometría y materiales con la escena: no se libera nada
+  obj.updateWorldMatrix(true, true);
+  const copia = obj.clone(true);
+  obj.matrixWorld.decompose(copia.position, copia.quaternion, copia.scale);
+  copia.traverse((o) => { o.visible = !(o.isLight || o.isCamera); });
+  return fotoMini(copia);
+}
+
+function baseDatos() {
+  return (Mini.db ??= new Promise((ok) => {
+    try {
+      const q = indexedDB.open('director-visor-mini2', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('mini');
+      q.onsuccess = () => ok(q.result); q.onerror = () => ok(null);
+    } catch { ok(null); }
+  }));
+}
+async function leerMini(k) {
+  const d = await baseDatos(); if (!d) return null;
+  return new Promise((ok) => { try { const q = d.transaction('mini').objectStore('mini').get(k); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); } catch { ok(null); } });
+}
+async function guardarMini(k, v) { const d = await baseDatos(); try { d?.transaction('mini', 'readwrite').objectStore('mini').put(v, k); } catch { /* sin caché */ } }
+
+function miniEl(clave, productor, clase = '') {
+  const div = h('div', { class: 'mini ' + clase }, h('img', { alt: '', draggable: false }));
+  const url = Mini.urls.get(clave);
+  if (url) ponerMini(div, url);
+  else if (Mini.r === false) falloMini(div);
+  else {
+    div._mini = { clave, productor };
+    (Mini.obs ??= new IntersectionObserver((es) => {
+      for (const e of es) if (e.isIntersecting) { Mini.obs.unobserve(e.target); encolarMini(e.target); }
+    }, { rootMargin: '250px' })).observe(div);
+  }
+  return div;
+}
+function ponerMini(div, url) {
+  const img = div.querySelector('img');
+  if (!img) return;
+  img.onload = () => { img.classList.add('lista-img'); div.classList.add('hecha'); };
+  img.src = url;
+}
+function falloMini(div) { div.classList.add('fallo'); div.replaceChildren(svg('cubo')); }
+function encolarMini(div) {
+  const { clave } = div._mini;
+  if (Mini.urls.has(clave)) return ponerMini(div, Mini.urls.get(clave));
+  if (Mini.esperando.has(clave)) return Mini.esperando.get(clave).push(div);
+  Mini.esperando.set(clave, [div]);
+  Mini.cola.push(div._mini);
+  trabajarMini();
+}
+async function trabajarMini() {
+  if (Mini.trabajando) return;
+  Mini.trabajando = true;
+  while (Mini.cola.length) {
+    const t = Mini.cola.shift();
+    if (!(Mini.esperando.get(t.clave) || []).some((d) => d.isConnected)) { Mini.esperando.delete(t.clave); continue; }
+    let url = null;
+    try {
+      let blob = await leerMini(t.clave);
+      if (!blob) { blob = await t.productor(); guardarMini(t.clave, blob); }
+      url = URL.createObjectURL(blob);
+      Mini.urls.set(t.clave, url);
+    } catch (e) { if (e.message !== 'vacío') console.warn('Miniatura:', t.clave, e.message); }
+    for (const d of Mini.esperando.get(t.clave) || []) url ? ponerMini(d, url) : falloMini(d);
+    Mini.esperando.delete(t.clave);
+    await new Promise((r) => setTimeout(r, 0)); // deja respirar a la interfaz entre una y otra
+  }
+  Mini.trabajando = false;
+}
+
+// ───────────────────────── galería ─────────────────────────
+const enCarpeta = (m, c) => c === '' || m.carpeta === c || m.carpeta.startsWith(c + '/');
+const subDe = (m, c) => (m.carpeta === c ? '' : (c ? m.carpeta.slice(c.length + 1) : m.carpeta).split('/')[0]);
+function filtrarModelos(c, sub = null, q = '') {
+  const t = (q || '').trim().toLowerCase();
+  return (S.estado?.modelos || []).filter((m) => enCarpeta(m, c) && (sub == null || subDe(m, c) === sub)
+    && (!t || m.ruta.toLowerCase().includes(t)));
+}
+
+function ponerHash() {
+  const p = new URLSearchParams();
+  const conFiltro = (o) => { if (o.sub != null) p.set('sub', o.sub); if (o.q) p.set('q', o.q); };
+  if (S.galeria.abierta) { p.set('galeria', S.galeria.carpeta); conFiltro(S.galeria); }
+  else if (S.vista.modo === 'archivo') p.set('archivo', S.vista.ruta);
+  else if (S.vista.modo === 'carpeta') { p.set('carpeta', S.vista.ruta); conFiltro(S.vista); }
+  history.replaceState(null, '', '#' + p.toString());
+}
+
+function carpetaParaGaleria() {
+  const ruta = S.vista.modo === 'archivo' ? S.vista.ruta : null;
+  if (ruta && enCarpeta({ carpeta: ruta.includes('/') ? ruta.slice(0, ruta.lastIndexOf('/')) : '' }, S.galeria.carpeta)) return S.galeria.carpeta;
+  if (ruta) return ruta.includes('/') ? ruta.slice(0, ruta.lastIndexOf('/')) : '';
+  if (S.vista.modo === 'carpeta') return S.vista.ruta;
+  return S.galeria.carpeta;
+}
+
+function abrirGaleria(carpeta = S.galeria.carpeta, { sub = null, q } = {}) {
+  if (carpeta !== S.galeria.carpeta && q === undefined) S.galeria.q = '';
+  S.galeria.abierta = true;
+  S.galeria.carpeta = carpeta ?? '';
+  S.galeria.sub = sub;
+  if (q !== undefined) S.galeria.q = q;
+  $('#g-buscar').value = S.galeria.q;
+  $('#galeria').classList.add('abierta');
+  ponerHash(); pintarGaleria(); pintarArchivos(); pintarObjetos(); barraEstado();
+}
+
+function cerrarGaleria({ abrir = true } = {}) {
+  S.galeria.abierta = false;
+  $('#galeria').classList.remove('abierta');
+  ponerHash(); pintarArchivos(); barraEstado();
+  if (abrir && !S.vista.modo) abrirPreferido();
+  lienzo.focus();
+}
+
+function pintarPestanas() {
+  $('#tab-galeria').classList.toggle('on', S.galeria.abierta);
+  $('#tab-visor').classList.toggle('on', !S.galeria.abierta);
+}
+
+let buscarT;
+function buscarGaleria(texto) {
+  S.galeria.q = texto;
+  clearTimeout(buscarT);
+  buscarT = setTimeout(() => { ponerHash(); pintarGaleria(); barraEstado(); }, 90);
+}
+
+function pintarGaleria() {
+  if (!S.galeria.abierta) return;
+  const c = S.galeria.carpeta;
+  const todos = filtrarModelos(c);
+  // migas
+  const migas = $('#g-migas'); migas.replaceChildren();
+  const partes = c ? c.split('/') : [];
+  migas.append(h('button', { class: partes.length ? '' : 'actual', onclick: () => abrirGaleria('') }, S.estado?.nombre || 'proyecto'));
+  partes.forEach((parte, i) => migas.append(h('span', { class: 'sep' }, '/'),
+    h('button', { class: i === partes.length - 1 ? 'actual' : '', onclick: () => abrirGaleria(partes.slice(0, i + 1).join('/')) }, parte)));
+  const lista = filtrarModelos(c, S.galeria.sub, S.galeria.q);
+  migas.append(h('span', { class: 'g-cuenta' }, lista.length === todos.length ? `${todos.length} archivos` : `${lista.length} de ${todos.length}`));
+  // subcarpetas
+  const subs = new Map();
+  for (const m of todos) { const s = subDe(m, c); subs.set(s, (subs.get(s) || 0) + 1); }
+  const fil = $('#g-filtros'); fil.replaceChildren();
+  if (subs.size > 1 || !subs.has('')) {
+    const chip = (texto, n, on, accion) => h('button', { class: 'chip' + (on ? ' on' : ''), onclick: accion }, texto, h('small', {}, n));
+    fil.append(chip('Todo', todos.length, S.galeria.sub === null, () => abrirGaleria(c, { sub: null, q: S.galeria.q })));
+    for (const [s, n] of [...subs].sort((a, b) => (a[0] === '') - (b[0] === '') || a[0].localeCompare(b[0])))
+      fil.append(chip(s ? h('span', {}, s + '/') : '(en esta carpeta)', n, S.galeria.sub === s, () => abrirGaleria(c, { sub: s, q: S.galeria.q })));
+  }
+  fil.style.display = fil.childElementCount ? '' : 'none';
+  // tarjetas
+  const orden = S.opc.orden;
+  const ord = orden === 'reciente' ? (a, b) => b.cambio - a.cambio : orden === 'tam' ? (a, b) => b.tam - a.tam
+    : (a, b) => a.ruta.localeCompare(b.ruta, 'es', { numeric: true });
+  lista.sort(ord);
+  const cuerpo = $('#g-cuerpo'); cuerpo.replaceChildren();
+  if (!lista.length) {
+    cuerpo.append(h('div', { class: 'g-nada' }, todos.length ? `Nada coincide con «${S.galeria.q}» aquí.` : 'Esta carpeta no tiene modelos .glb.'));
+    return;
+  }
+  const rejilla = (items) => h('div', { class: 'g-rejilla' }, items.map((m) => carta(m, c)));
+  const grupos = new Map();
+  for (const m of lista) { const s = subDe(m, c); if (!grupos.has(s)) grupos.set(s, []); grupos.get(s).push(m); }
+  if (orden === 'nombre' && grupos.size > 1) {
+    for (const [s, items] of [...grupos].sort((a, b) => (a[0] === '') - (b[0] === '') || a[0].localeCompare(b[0]))) {
+      const destino = s ? (c ? c + '/' + s : s) : c;
+      cuerpo.append(h('div', { class: 'g-grupo' },
+        h('h3', {}, svg('carpeta'), s ? h('button', { class: 'btn peque fantasma', title: 'Entrar en ' + destino, onclick: () => abrirGaleria(destino) }, s + '/') : 'En esta carpeta',
+          h('small', {}, items.length)),
+        rejilla(items)));
+    }
+  } else cuerpo.append(rejilla(lista));
+}
+
+function carta(m, c) {
+  const rel = m.carpeta === c ? '' : (c ? m.carpeta.slice(c.length + 1) : m.carpeta);
+  const insignias = [];
+  if (/^escena(_horneada)?\.glb$/i.test(m.nombre)) insignias.push(h('span', { class: 'insignia escena' }, 'escena'));
+  if (/(^|\/)historial$/.test(m.carpeta)) insignias.push(h('span', { class: 'insignia fase' }, 'fase'));
+  const activa = !S.galeria.abierta ? false : S.vista.modo === 'archivo' && S.vista.ruta === m.ruta;
+  return h('button', { class: 'carta' + (activa ? ' activa' : ''), title: m.ruta, onclick: () => abrirArchivo(m.ruta) },
+    h('div', { style: 'position:relative' }, miniEl(claveArchivo(m), () => fotoArchivo(m)), h('div', { class: 'insignias' }, insignias)),
+    h('div', { class: 'pie' }, h('b', {}, sinExt(m.nombre)),
+      h('span', {}, [rel && rel + '/', tamTexto(m.tam), haceCuanto(m.cambio)].filter(Boolean).join(' · '))));
+}
+
+$('#tab-visor').onclick = () => cerrarGaleria();
+$('#tab-galeria').onclick = () => abrirGaleria(carpetaParaGaleria());
+$('#btn-volver').onclick = () => abrirGaleria(carpetaParaGaleria());
+$('#g-buscar').oninput = (e) => buscarGaleria(e.target.value);
+$('#g-orden').onchange = (e) => { S.opc.orden = e.target.value; guardarOpc(); pintarGaleria(); };
+$('#g-3d').onclick = () => abrirCarpeta(S.galeria.carpeta, { sub: S.galeria.sub, q: S.galeria.q });
+$('#filtro-archivos').oninput = (e) => { S.filtroArchivos = e.target.value; pintarArchivos(); };
+$('#proyecto').onclick = () => abrirGaleria('');
+
+window.__visor = { S, escena, camara, controles, Mini }; // para depurar
 inicio();
